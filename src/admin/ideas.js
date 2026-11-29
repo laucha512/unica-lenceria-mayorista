@@ -569,6 +569,7 @@ const IDEAS = {
     hint: 'Tapa con collage + una lámina por novedad + cierre. El formato más usado para mostrar lo nuevo.',
     n: 8,
     pool: () => newest(withPhoto().filter((a) => a.isNew)),
+    widePool: () => newFirst(), // al elegir subcategoría a mano: también los que no son novedad
     build: async (items, r) => [
       await one(coverSlide({ kicker: hooks().cover.kicker, title: (retail() ? retailHooks() : hooks()).cover.title, subtitle: retail() ? `${items.length} ${items.length === 1 ? "novedad" : "novedades"} para vos 💗` : `${items.length} artículos para tu negocio`, items: items.map(art), bg: r.bg }), 'bg'),
       ...(await productSlides(items)),
@@ -646,6 +647,7 @@ const IDEAS = {
     hint: 'Una sola imagen con varias novedades y sus precios.',
     n: 9,
     pool: () => newest(withPhoto().filter((a) => a.isNew)),
+    widePool: () => newFirst(), // al elegir subcategoría a mano: también los que no son novedad
     build: async (items) => [await one(collageSlide(items.map(art)))],
     caption: (items) => `✨ Novedades ✨\n\n${list(items)}\n\n${CLOSING}\n\n${igLine()}${TAGS}`,
   },
@@ -728,12 +730,16 @@ function bySub(pool) {
 }
 
 /** Subcategorías con artículos para esta idea, la que más tiene primero. */
-function subOptions(idea) {
-  return [...bySub(idea.pool())].filter(([id]) => subName(id)).sort((a, b) => b[1].length - a[1].length);
+/** Novedades primero y después el resto. */
+const newFirst = () => [...new Set([...newest(withPhoto().filter((a) => a.isNew)), ...newest(withPhoto())])];
+
+function subOptions(idea, wide = false) {
+  return [...bySub((wide && idea.widePool ? idea.widePool : idea.pool)())].filter(([id]) => subName(id)).sort((a, b) => b[1].length - a[1].length);
 }
 
 function smartPick(idea) {
-  const pool = idea.pool();
+  // Subcategoría elegida a mano: se puede usar cualquier artículo de esa subcategoría (novedades primero)
+  const pool = ui.sub !== 'auto' && ui.sub !== 'all' && ui.manual && idea.widePool ? idea.widePool() : idea.pool();
   if (ui.sub === 'all') return { sub: null, items: rotate(pool, idea.n) };
   const groups = bySub(pool);
   if (ui.sub !== 'auto') {
@@ -764,6 +770,7 @@ Object.assign(IDEAS, {
   reel_novedades: reelIdea('novedades', 'Nuevos ingresos', {
     n: 4,
     pool: () => newest(withPhoto().filter((a) => a.isNew)),
+    widePool: () => newFirst(), // al elegir subcategoría a mano: también los que no son novedad
     caption: (items) => `✨ Llegó lo nuevo a ÚNICA ✨\n\n${list(items)}\n\n${CLOSING}\n\n${igLine()}${TAGS} #reels`,
   }),
   reel_web: reelIdea('web', 'Así comprás en la web', {
@@ -1118,7 +1125,7 @@ function renderResults() {
       <label class="mb-2 flex flex-wrap items-center gap-2 text-xs font-bold text-on-surface-variant">Subcategoría de esta publicación
         <select data-result-sub class="min-w-0 max-w-full bg-surface-container-lowest px-2 py-1.5 pr-7 rounded-lg text-xs font-semibold text-on-surface border-none focus:ring-2 focus:ring-primary">
           <option value="all"${r.sub ? '' : ' selected'}>Mezclar subcategorías</option>
-          ${subOptions(IDEAS[r.idea]).filter(([id, items]) => id === r.sub || items.length >= (IDEAS[r.idea].exact ? IDEAS[r.idea].n : 1)).map(([id, items]) => `<option value="${esc(id)}"${id === r.sub ? ' selected' : ''}>${esc(subName(id))} (${items.length})</option>`).join('')}
+          ${subOptions(IDEAS[r.idea], true).filter(([id, items]) => id === r.sub || items.length >= (IDEAS[r.idea].exact ? IDEAS[r.idea].n : 1)).map(([id, items]) => `<option value="${esc(id)}"${id === r.sub ? ' selected' : ''}>${esc(subName(id))} (${items.length})</option>`).join('')}
         </select>
       </label>
       <p class="text-xs font-bold text-on-surface-variant mb-1">Artículos de esta publicación${r.sub ? ` (de ${esc(subName(r.sub))})` : ''}: cambiá el que quieras${retail() ? ' y su precio' : ''}</p>
@@ -1373,7 +1380,9 @@ export function initIdeas(deps) {
       const saved = [ui.sub, ui.planDay];
       ui.sub = subSel.value;
       ui.planDay = 0;
+      ui.manual = true;
       const pick = smartPick(idea);
+      ui.manual = false;
       [ui.sub, ui.planDay] = saved;
       if (pick.items.length < (idea.exact ? idea.n : 1)) {
         subSel.value = r.sub || 'all';
