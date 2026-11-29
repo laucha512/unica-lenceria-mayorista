@@ -85,7 +85,9 @@ export async function drawPost(a, format = 'post', opts = {}) {
   const pad = 48;
   const infoH = story ? 450 : format === 'feed' ? 330 : 300;
   const top = story ? 170 : pad;
-  const photo = { x: pad, y: top, w: W - pad * 2, h: H - top - infoH - pad };
+  const photo = { x: pad, y: top, w: W - pad * 2, h: H - top - infoH - pad - (format === 'feed' ? 50 : 0) };
+  // En el perfil Instagram muestra el posteo recortado en cuadrado: logo y etiqueta van más abajo para que no se corten
+  const safeTop = format === 'feed' ? 150 : photo.y + 24;
 
   // Foto
   ctx.save();
@@ -108,11 +110,11 @@ export async function drawPost(a, format = 'post', opts = {}) {
     ctx.font = '800 34px "Plus Jakarta Sans", sans-serif';
     const bw = ctx.measureText(badge).width + 56;
     ctx.fillStyle = PINK;
-    roundRect(ctx, photo.x + 24, photo.y + 24, bw, 66, 33);
+    roundRect(ctx, photo.x + 24, safeTop, bw, 66, 33);
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.textBaseline = 'middle';
-    ctx.fillText(badge, photo.x + 52, photo.y + 58);
+    ctx.fillText(badge, photo.x + 52, safeTop + 34);
   }
 
   // Logo
@@ -120,7 +122,7 @@ export async function drawPost(a, format = 'post', opts = {}) {
     const logo = await loadImage('/img/logo-unica.webp');
     const size = story ? 120 : 104;
     const lx = W - pad - size - 20;
-    const ly = story ? 30 : photo.y + 20;
+    const ly = story ? 30 : format === 'feed' ? safeTop - 4 : photo.y + 20;
     ctx.save();
     ctx.beginPath();
     ctx.arc(lx + size / 2, ly + size / 2, size / 2 + 6, 0, Math.PI * 2);

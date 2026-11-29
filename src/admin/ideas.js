@@ -228,7 +228,7 @@ async function coverSlide({ kicker, title, subtitle, items, bg }) {
   }
   ctx.textAlign = 'left';
   await logo(ctx, W / 2 - 60, bandY - 70, 120);
-  pill(ctx, 'DESLIZÁ  →', W / 2, H - 130, { bg: '#fff', fg: PINK, size: 32, align: 'center' });
+  pill(ctx, 'DESLIZÁ  →', W / 2, H - 200, { bg: '#fff', fg: PINK, size: 32, align: 'center' });
   return toBlob(c);
 }
 
@@ -239,10 +239,10 @@ async function textSlide({ number, title, body, dark = false }) {
   ctx.fillStyle = dark ? DEEP : SOFT;
   ctx.fillRect(0, 0, W, H);
   const fg = dark ? '#fff' : DARK;
-  await logo(ctx, 80, 80, 100);
+  await logo(ctx, 80, 150, 100);
   ctx.fillStyle = dark ? '#fbcfe8' : PINK;
   ctx.font = `700 44px ${SERIF}`;
-  ctx.fillText('ÚNICA LENCERÍA', 210, 145);
+  ctx.fillText('ÚNICA LENCERÍA', 210, 215);
   let y = 420;
   if (number) {
     ctx.fillStyle = dark ? '#fbcfe8' : PINK;
@@ -268,7 +268,7 @@ async function ctaSlide(title = '¿Te gustó algo?') {
   const [c, ctx] = newCanvas();
   ctx.fillStyle = PINK;
   ctx.fillRect(0, 0, W, H);
-  await logo(ctx, W / 2 - 80, 120, 160);
+  await logo(ctx, W / 2 - 80, 150, 160);
   ctx.fillStyle = '#fff';
   ctx.font = `700 92px ${SERIF}`;
   let y = lines(ctx, title, W / 2, 420, W - 160, 100, 2, 'center');
@@ -300,17 +300,17 @@ async function collageSlide(items, { title = 'Novedades', kicker = 'Recién lleg
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = PINK;
   ctx.font = `800 30px ${SANS}`;
-  ctx.fillText(kicker.toUpperCase(), 60, 105);
+  ctx.fillText(kicker.toUpperCase(), 60, 185);
   ctx.fillStyle = DARK;
   ctx.font = `700 88px ${SERIF}`;
-  ctx.fillText(title, 60, 200);
-  await logo(ctx, W - 180, 70, 120);
+  ctx.fillText(title, 60, 275);
+  await logo(ctx, W - 180, 150, 120);
   const pics = items.slice(0, items.length >= 9 ? 9 : items.length >= 6 ? 6 : items.length >= 4 ? 4 : items.length);
   const cols = pics.length === 4 ? 2 : Math.min(3, pics.length);
   const rows = Math.ceil(pics.length / cols);
   const gap = 16;
-  const top = 250;
-  const bottom = 120;
+  const top = 310;
+  const bottom = 170;
   const cw = (W - 60 * 2 - gap * (cols - 1)) / cols;
   const ch = (H - top - bottom - gap * (rows - 1)) / rows;
   for (const [i, a] of pics.entries()) {
@@ -339,16 +339,16 @@ async function pickSlide(items) {
   ctx.fillStyle = DARK;
   ctx.font = `700 84px ${SERIF}`;
   ctx.textAlign = 'center';
-  ctx.fillText(`¿${items.map((_, i) => i + 1).join(', ').replace(/, (\d)$/, ' o $1')}?`, W / 2, 150);
+  ctx.fillText(`¿${items.map((_, i) => i + 1).join(', ').replace(/, (\d)$/, ' o $1')}?`, W / 2, 235);
   ctx.font = `600 38px ${SANS}`;
   ctx.fillStyle = '#475569';
-  ctx.fillText('Elegí tu favorito y comentá el número 👇', W / 2, 215);
+  ctx.fillText('Elegí tu favorito y comentá el número 👇', W / 2, 295);
   ctx.textAlign = 'left';
   const n = items.length;
   const gap = 20;
-  const top = 270;
+  const top = 335;
   const cw = (W - 60 * 2 - gap * (n - 1)) / n;
-  const ch = H - top - 210;
+  const ch = H - top - 250;
   for (const [i, a] of items.entries()) {
     const x = 60 + i * (cw + gap);
     await photo(ctx, a, x, top, cw, ch, 24);
@@ -368,7 +368,7 @@ async function pickSlide(items) {
     ctx.fillText(formatPrice(salePrice(a)), x + cw / 2, top + ch + 100);
     ctx.textAlign = 'left';
   }
-  await logo(ctx, 60, H - 150, 90);
+  await logo(ctx, 60, 150, 90);
   footer(ctx);
   return toBlob(c);
 }
@@ -451,7 +451,7 @@ async function genericSlide(post, bg) {
   ctx.font = `500 46px ${SANS}`;
   const bLines = post.body ? wrap(ctx, post.body, W - 200, 5) : [];
   const blockH = 130 + 90 + tLines.length * tLH + (bLines.length ? 40 + bLines.length * 62 : 0);
-  let y = Math.max(140, (H - blockH) / 2 + (bg.photo ? 120 : 0));
+  let y = Math.max(170, (H - blockH) / 2 + (bg.photo ? 120 : 0));
   await logo(ctx, W / 2 - 60, y, 120);
   y += 130 + 60;
   ctx.textAlign = 'center';
@@ -560,7 +560,7 @@ const IDEAS = {
     n: 8,
     pool: () => newest(withPhoto().filter((a) => a.isNew)),
     build: async (items, r) => [
-      await one(coverSlide({ kicker: hooks().cover.kicker, title: (retail() ? retailHooks() : hooks()).cover.title, subtitle: retail() ? `${items.length} novedades para vos 💗` : `${items.length} artículos para tu negocio`, items: items.map(art), bg: r.bg }), 'bg'),
+      await one(coverSlide({ kicker: hooks().cover.kicker, title: (retail() ? retailHooks() : hooks()).cover.title, subtitle: retail() ? `${items.length} ${items.length === 1 ? "novedad" : "novedades"} para vos 💗` : `${items.length} artículos para tu negocio`, items: items.map(art), bg: r.bg }), 'bg'),
       ...(await productSlides(items)),
       await one(ctaSlide(retail() ? RETAIL_HOOKS.cta : hooks().cta)),
     ],
@@ -726,12 +726,17 @@ function smartPick(idea) {
   const pool = idea.pool();
   if (ui.sub === 'all') return { sub: null, items: rotate(pool, idea.n) };
   const groups = bySub(pool);
-  if (ui.sub !== 'auto') return { sub: ui.sub, items: rotate(groups.get(ui.sub) || [], idea.n) };
+  if (ui.sub !== 'auto') {
+    const items = rotate(groups.get(ui.sub) || [], idea.n);
+    // En el plan, si esa subcategoría no alcanza para una idea, esa idea elige sola
+    if (!ui.planDay || items.length >= (idea.exact ? idea.n : 1)) return { sub: ui.sub, items };
+  }
   const need = idea.exact ? idea.n : Math.min(idea.n, 3);
   const fit = ([id]) => (fitsClimate(subName(id)) ? 1 : 0);
   const ok = [...groups].filter(([id, list]) => subName(id) && list.length >= need).sort((a, b) => fit(b) - fit(a) || b[1].length - a[1].length);
   if (!ok.length) return { sub: null, items: idea.exact ? [] : rotate(pool, idea.n) };
-  const [sub, list] = ok[ui.seed % ok.length];
+  // Plan: el lunes va la de la época (ej. mallas en verano); los otros días van rotando
+  const [sub, list] = ok[ui.planDay === 1 ? 0 : ui.seed % ok.length];
   return { sub, items: list.slice(0, idea.n) };
 }
 
@@ -896,7 +901,6 @@ async function weeklyPlan() {
   const saved = ui.seed;
   const savedSub = ui.sub;
   ui.seed = week; // los textos y artículos también rotan por semana
-  ui.sub = 'auto';
   const out = [];
   const retailGeneric = week % 3 === 0 ? 'clima' : upcomingDates().length && week % 3 === 1 ? 'fecha' : ['frase', 'cuidado', 'sabias'][week % 3];
   const days = retail()
@@ -908,6 +912,7 @@ async function weeklyPlan() {
         ['Viernes', [['ofertas', 'elegir', 'collage'][week % 3], 'elegir', 'collage']],
       ]
     : null;
+  let dayN = 0;
   for (const [day, keys] of days || [
     ['Lunes', ['novedades', 'collage', 'elegir']],
     ['Martes', [['reel_novedades', 'reel_web', 'reel_pov'][week % 3], 'reel_web', 'reel_tips_venta']],
@@ -915,6 +920,9 @@ async function weeklyPlan() {
     ['Jueves', [['reel_elegir', 'reel_tips_venta', 'reel_tips_cuidado'][week % 3], 'reel_tips_cuidado']],
     ['Viernes', [friday, 'elegir', 'revender']],
   ]) {
+    dayN++;
+    ui.planDay = dayN;
+    ui.seed = week + dayN - 1; // cada día de otra subcategoría
     for (const k of keys) {
       const r = await makeResult(k, day);
       if (r) {
@@ -925,6 +933,7 @@ async function weeklyPlan() {
   }
   ui.seed = saved;
   ui.sub = savedSub;
+  ui.planDay = 0;
   return out;
 }
 
@@ -1025,11 +1034,11 @@ export function renderIdeas() {
   <p class="mt-4 text-sm text-on-surface-variant">${esc(ui.idea === 'plan' ? 'Arma la semana completa: lunes foto de novedades, martes reel, miércoles foto genérica, jueves reel y viernes ofertas o encuesta. Cada semana cambia sola.' : idea.hint)}</p>
   <div class="mt-3 flex flex-wrap items-center gap-2">
     ${
-      idea && !idea.generic && !idea.tips
+      ui.idea === 'plan' || (idea && !idea.generic && !idea.tips)
         ? `<select id="ideaSub" aria-label="Subcategoría" class="bg-surface-container-low px-3 py-2 pr-8 rounded-xl text-sm border-none focus:ring-2 focus:ring-primary font-medium max-w-full">
-            <option value="auto"${ui.sub === 'auto' ? ' selected' : ''}>Subcategoría: automática (todas del mismo tipo)</option>
+            <option value="auto"${ui.sub === 'auto' ? ' selected' : ''}>Subcategoría: automática (primero la de la época)</option>
             <option value="all"${ui.sub === 'all' ? ' selected' : ''}>Mezclar subcategorías</option>
-            ${subOptions(idea).map(([id, list]) => `<option value="${esc(id)}"${id === ui.sub ? ' selected' : ''}>${esc(subName(id))} (${list.length})</option>`).join('')}
+            ${subOptions(idea || { pool: withPhoto }).map(([id, list]) => `<option value="${esc(id)}"${id === ui.sub ? ' selected' : ''}>${esc(subName(id))} (${list.length})</option>`).join('')}
           </select>`
         : ''
     }
@@ -1070,7 +1079,7 @@ function renderResults() {
       const urls = r.slides.map((s) => URL.createObjectURL(s.blob));
       const reel = !!r.reel;
       const editable = IDEAS[r.idea].generic;
-      return `<div data-result="${ri}" class="p-3 rounded-2xl border border-outline-variant/30 bg-surface-container-low/40">
+      return `<div data-result="${ri}" class="min-w-0 p-3 rounded-2xl border border-outline-variant/30 bg-surface-container-low/40">
   <p class="mb-2 font-bold text-sm">${r.day ? `<span class="text-primary">${esc(r.day)}</span> · ` : ''}${esc(r.title)}</p>
   ${
     reel
@@ -1100,19 +1109,21 @@ function renderResults() {
   ${
     r.items
       ? `<div class="mt-2">
-      <p class="text-xs font-bold text-on-surface-variant mb-1">Artículos de esta publicación${r.sub ? ` (de ${esc(subName(r.sub))})` : ''}: cambiá el que quieras${retail() ? " y su precio (a la derecha)" : ""}</p>
-      <div class="grid gap-2 sm:grid-cols-2 ${retail() ? "xl:grid-cols-3" : "lg:grid-cols-3"}">${r.items
+      <p class="text-xs font-bold text-on-surface-variant mb-1">Artículos de esta publicación${r.sub ? ` (de ${esc(subName(r.sub))})` : ''}: cambiá el que quieras${retail() ? ' y su precio' : ''}</p>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">${r.items
         .map((a, i) => {
           const opts = swapOptions(r);
           if (!opts.includes(a)) opts.unshift(a);
-          return `<label class="text-xs font-semibold flex items-center gap-2"><span class="w-5 text-primary">${i + 1}.</span><select data-swap="${i}" class="flex-1 min-w-0 bg-surface-container-lowest px-2 py-1.5 pr-7 rounded-lg text-xs border-none focus:ring-2 focus:ring-primary">${opts
+          // Todo en el ancho de la pantalla: en el celu no se sale para el costado
+          return `<div class="min-w-0 flex flex-col gap-1.5${retail() ? ' p-2 rounded-xl bg-amber-50/70 border border-amber-200' : ''}">
+          <label class="min-w-0 text-xs font-semibold flex items-center gap-2"><span class="w-5 shrink-0 text-primary">${i + 1}.</span><select data-swap="${i}" class="block w-full min-w-0 max-w-full truncate bg-surface-container-lowest px-2 py-1.5 pr-7 rounded-lg text-xs border-none focus:ring-2 focus:ring-primary">${opts
             .slice(0, 150)
             .map((o) => `<option value="${esc(o.id)}"${o.id === a.id ? ' selected' : ''}>${esc(`${o.brand ? `${o.brand} · ` : ''}${o.title}`)}</option>`)
-            .join('')}</select>${
+            .join('')}</select></label>${
             retail()
-              ? `<input type="number" inputmode="numeric" min="0" step="1" data-price="${esc(a.id)}" value="${salePrice(art(a))}" aria-label="Precio en la imagen" title="Precio en la imagen (no cambia la web)" class="w-24 shrink-0 bg-amber-50 px-2 py-1.5 rounded-lg text-xs font-bold border border-amber-300 focus:ring-2 focus:ring-amber-500">`
+              ? `<label class="min-w-0 flex items-center gap-2 pl-7 text-xs font-bold text-amber-900">Precio en la foto $<input type="number" inputmode="numeric" min="0" step="1" data-price="${esc(a.id)}" value="${salePrice(art(a))}" class="w-28 min-w-0 bg-white px-2 py-1.5 rounded-lg text-sm font-bold border border-amber-300 focus:ring-2 focus:ring-amber-500"></label>`
               : ''
-          }</label>`;
+          }</div>`;
         })
         .join('')}</div>
     </div>`
