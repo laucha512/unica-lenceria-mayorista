@@ -872,6 +872,14 @@
           <input id="branchMapQuery" type="text" maxlength="120" placeholder="Ej. San Luis 1830, Rosario, Santa Fe" class="w-full px-3.5 py-2.5 bg-surface-container-low rounded-xl text-sm border-none focus:ring-2 focus:ring-primary">
           <p class="text-[11px] text-on-surface-variant mt-1">Es la que usa el botón "Cómo llegar". Calle y número, ciudad y provincia, separados por comas.</p>
         </div>
+        <fieldset class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40">
+          <legend class="px-1 text-xs uppercase tracking-wider font-bold text-on-surface-variant">Tipo de sucursal</legend>
+          <div class="flex flex-wrap gap-2">
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-surface-container-lowest text-sm font-bold cursor-pointer"><input type="radio" name="branchKind" value="mayorista" checked class="text-primary focus:ring-primary">Mayorista</label>
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-surface-container-lowest text-sm font-bold cursor-pointer"><input type="radio" name="branchKind" value="minorista" class="text-amber-500 focus:ring-amber-500">Minorista</label>
+          </div>
+          <p class="text-[11px] text-on-surface-variant mt-1">En Redes, las publicaciones mayoristas muestran las sucursales mayoristas y las del local minorista muestran las minoristas.</p>
+        </fieldset>
         <label class="flex items-start gap-2.5 p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 cursor-pointer">
           <input id="branchIsMain" type="checkbox" class="mt-0.5 rounded text-primary focus:ring-primary">
           <span>

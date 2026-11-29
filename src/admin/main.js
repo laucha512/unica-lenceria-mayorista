@@ -2590,6 +2590,7 @@ function branchCard(b) {
   <div class="flex flex-wrap items-center gap-2 mb-2">
     <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${b.active ? 'bg-secondary-container text-on-secondary-container' : 'bg-error-container text-error'}">${b.active ? 'Visible en la web' : 'Desactivada: no se ve en la web'}</span>
     ${b.isMain ? '<span class="px-2.5 py-0.5 rounded-full bg-primary text-on-primary text-[11px] font-bold">Casa Central</span>' : ''}
+    ${b.kind === 'minorista' ? '<span class="px-2.5 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold">Minorista</span>' : '<span class="px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface text-[11px] font-bold">Mayorista</span>'}
   </div>
   <div class="flex-1 ${b.active ? '' : 'opacity-60'}">
     <h2 class="font-headline-sm text-lg text-on-surface font-bold">${esc(b.name)}</h2>
@@ -2658,6 +2659,7 @@ function openBranchModal(branch = null, panel = null) {
   $('#branchSubtitle').value = branch?.subtitle || '';
   $('#branchMapQuery').value = branch?.mapQuery || '';
   $('#branchIsMain').checked = !!branch?.isMain;
+  $(`[name="branchKind"][value="${branch?.kind === 'minorista' ? 'minorista' : 'mayorista'}"]`).checked = true;
   $('#branchDescription').value = branch?.description || '';
   $('#branchHighlight').value = branch?.highlight || '';
   $('#branchHoursRows').innerHTML = '';
@@ -2680,6 +2682,7 @@ function branchBody(panel) {
       subtitle: $('#branchSubtitle').value.trim(),
       mapQuery: $('#branchMapQuery').value.trim(),
       isMain: $('#branchIsMain').checked,
+      kind: $('[name="branchKind"]:checked')?.value || 'mayorista',
     },
     descripcion: { description: $('#branchDescription').value.trim(), highlight: $('#branchHighlight').value.trim() },
     horarios: { hours },

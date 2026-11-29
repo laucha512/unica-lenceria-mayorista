@@ -251,6 +251,7 @@ export function validateBranch(body, { partial = false } = {}) {
       highlight: (b) => text(b, 'highlight', { label: 'El destacado', max: 80 }),
       icon: (b) => (BRANCH_ICONS.includes(b.icon) ? b.icon : 'verified'),
       isMain: (b) => bool(b, 'isMain', 'Casa Central'),
+      kind: (b) => (b.kind === 'minorista' ? 'minorista' : 'mayorista'),
       active: (b) => bool(b, 'active', 'Activa'),
     },
     { partial }

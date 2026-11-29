@@ -83,7 +83,17 @@ const RETAIL_TAGS = '#lenceria #lenceriarosario #rosario #ropainterior #lenceria
 const RETAIL_CLOSE = '💗 Vení a conocerlos al local o escribinos por mensaje y te lo separamos.';
 /** Pie de las imágenes y cierre de los reels del minorista. */
 const shopFoot = () => (shop.ig ? `@${shop.ig.replace(/^@/, '')}` : 'ÚNICA Lencería · Rosario');
-const retailReel = () => ({ line: 'Vení a probártelo o escribinos por mensaje', pill: 'Te esperamos 💗', foot: shop.address ? `📍 ${shop.address}` : shopFoot() });
+/** Sucursales activas de cada tipo (se marcan en Sucursales & Horarios). Las que no tienen tipo son mayoristas. */
+const branchesOf = (kind) =>
+  (d?.state.branches || [])
+    .filter((b) => b.active !== false && (b.kind === 'minorista' ? 'minorista' : 'mayorista') === kind)
+    .map((b) => b.name.replace(/\s*\(.*\)$/, '').trim())
+    .filter(Boolean);
+const withCity = (a) => (/rosario/i.test(a) ? a : `${a}, Rosario`);
+const retailReel = () => {
+  const list = branchesOf('minorista');
+  return { line: 'Vení a probártelo o escribinos por mensaje', pill: 'Te esperamos 💗', foot: list.length ? `📍 ${list.join(' · ')}` : shopFoot() };
+};
 
 const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -802,8 +812,6 @@ function pickTips(topic) {
  * dirección de la sucursal mayorista y la web. Saca las líneas sueltas que lo repetían.
  */
 function withFooter(caption) {
-  const main = (d.state.branches || []).find((b) => b.isMain);
-  const address = (main?.name || 'San Luis 1830').replace(/\s*\(.*\)$/, '');
   const lines = caption.split('\n').filter((l) => !/^📍|^🔗 Link en la bio/.test(l.trim()));
   let cut = lines.length;
   while (cut > 0 && (/^[#@]/.test(lines[cut - 1].trim()) || !lines[cut - 1].trim())) cut--;
@@ -813,9 +821,11 @@ function withFooter(caption) {
   const mention = tail.filter((w) => w.startsWith('@'));
   const hashtags = [...new Set(tail.filter((w) => w.startsWith('#') && !(retail() && /mayor|revend|emprend|negocio/.test(w))).map((w) => w.toLowerCase()))].slice(0, 10);
   const tags = [mention.join(' '), hashtags.join(' ')].filter(Boolean).join('\n');
+  const shops = branchesOf(retail() ? 'minorista' : 'mayorista').map(withCity);
+  const where = (one, many, fallback) => (shops.length > 1 ? `📍 ${many}:\n${shops.map((a) => `▪️ ${a}`).join('\n')}` : `📍 ${one}: ${shops[0] || fallback}`);
   const footer = retail()
-    ? `📍 ${shop.address ? `Local: ${shop.address}` : 'Rosario'}\n💬 Escribinos por mensaje para consultas`
-    : `📍 Sucursal mayorista: ${address}, Rosario\n🌐 Hacé tu pedido online: ${SITE_URL.replace(/^https?:\/\//, '')} (link en la bio)`;
+    ? `${shops.length ? where('Local', 'Locales', '') : '📍 Rosario'}\n💬 Escribinos por mensaje para consultas`
+    : `${where('Sucursal mayorista', 'Sucursales mayoristas', 'San Luis 1830, Rosario')}\n🌐 Hacé tu pedido online: ${SITE_URL.replace(/^https?:\/\//, '')} (link en la bio)`;
   return `${body}\n\n${footer}\n\n${tags}`.trim();
 }
 
@@ -1013,11 +1023,15 @@ export function renderIdeas() {
     ${
       retail()
         ? `<p class="mt-2 text-xs font-bold text-amber-900">Estás armando para el Instagram del LOCAL MINORISTA: sin la web ni textos para revendedoras. Lo que armes acá queda separado de lo mayorista.</p>
-    <div class="mt-2 grid gap-2 sm:grid-cols-3">
+    <div class="mt-2 grid gap-2 sm:grid-cols-2">
       <label class="text-xs font-semibold">Aumento sobre el precio mayorista (%)<input type="number" inputmode="numeric" min="0" max="500" step="1" data-shop="markup" value="${esc(String(shop.markup || 0))}" class="${field}"></label>
-      <label class="text-xs font-semibold">Dirección del local<input type="text" maxlength="80" data-shop="address" value="${esc(shop.address)}" placeholder="Ej: Córdoba 1234, Rosario" class="${field}"></label>
       <label class="text-xs font-semibold">Instagram del local<input type="text" maxlength="40" data-shop="ig" value="${esc(shop.ig)}" placeholder="@unica.minorista" class="${field}"></label>
     </div>
+    <p class="mt-2 text-xs ${branchesOf('minorista').length ? 'text-amber-900' : 'font-bold text-red-700'}">📍 ${
+      branchesOf('minorista').length
+        ? `Locales que salen en las publicaciones: ${esc(branchesOf('minorista').join(' · '))}. Se cambian en Sucursales &amp; Horarios.`
+        : 'Todavía no marcaste ninguna sucursal como minorista: andá a Sucursales &amp; Horarios, tocá Editar datos y elegí "Minorista".'
+    }</p>
     <p class="mt-1 text-[11px] text-amber-900">El precio de cada artículo lo podés cambiar abajo, en cada publicación. Solo cambia en la imagen: el de la web queda igual.</p>`
         : ''
     }
