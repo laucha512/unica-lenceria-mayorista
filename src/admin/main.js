@@ -1647,6 +1647,36 @@ function articleCard(a) {
 </article>`;
 }
 
+/** Aviso arriba de todo: artículos que quedaron sin categoría (ej. al borrar una categoría). */
+function renderNoCategory() {
+  const box = $('#noCatBox');
+  const valid = new Set(state.subcategories.map((s) => s.id));
+  const list = state.articles.filter((a) => !subIdsOf(a).some((id) => valid.has(id)));
+  box.classList.toggle('hidden', !list.length);
+  if (!list.length) {
+    box.innerHTML = '';
+    return;
+  }
+  const one = list.length === 1;
+  box.innerHTML = `<p class="flex items-center gap-2 text-sm font-bold text-amber-900"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">warning</span>${
+    one ? 'Hay 1 artículo sin categoría: no aparece en ninguna sección de la web hasta que le pongas una.' : `Hay ${list.length} artículos sin categoría: no aparecen en ninguna sección de la web hasta que les pongas una.`
+  }</p>
+  <ul class="mt-2 flex flex-col gap-1.5">${list
+    .map(
+      (a) => `<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/80">
+      <span class="min-w-0 text-sm font-semibold text-on-surface">${esc(a.brand ? `${a.brand} · ` : '')}${esc(a.title)}</span>
+      <button type="button" data-nocat-edit="${esc(a.id)}" class="shrink-0 px-3 py-1.5 rounded-full bg-amber-500 text-white text-xs font-bold">Ponerle categoría</button>
+    </li>`
+    )
+    .join('')}</ul>`;
+}
+
+$('#noCatBox').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-nocat-edit]');
+  const art = b && state.articles.find((a) => a.id === b.dataset.nocatEdit);
+  if (art) openArticleModal(art);
+});
+
 function renderArticles() {
   const list = filteredArticles();
   $('#articlesContainer').innerHTML = list.length
@@ -1659,6 +1689,7 @@ function renderArticles() {
             : 'Ningún artículo coincide con la búsqueda.'
       }</div>`;
   $('#articlesCountBadge').textContent = `Mostrando ${list.length} de ${state.articles.length} artículos`;
+  renderNoCategory();
   scheduleDuplicateCheck();
   renderRestock(); // si cambió el stock, puede haber avisos listos
 }
