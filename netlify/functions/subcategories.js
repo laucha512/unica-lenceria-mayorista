@@ -103,7 +103,8 @@ export default handle(async (req) => {
         let n = 0;
         const next = arts.map((a) => {
           const extra = (a.extraSubcategoryIds || []).filter((x) => x !== id);
-          if (a.subcategoryId === id) return n++, { ...a, subcategoryId: '', extraSubcategoryIds: extra };
+          // Si tenía otra categoría tildada, esa pasa a ser la principal (vuelve a su lugar)
+            if (a.subcategoryId === id) return extra.length ? { ...a, subcategoryId: extra[0], extraSubcategoryIds: extra.slice(1) } : (n++, { ...a, subcategoryId: '', extraSubcategoryIds: [] });
           return extra.length !== (a.extraSubcategoryIds || []).length ? { ...a, extraSubcategoryIds: extra } : a;
         });
         return { list: next, result: n };
