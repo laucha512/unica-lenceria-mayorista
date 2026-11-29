@@ -149,7 +149,7 @@ function sequence(scenes) {
   };
 }
 
-const ctaScene = (A, title = 'Pedí por mayor desde la web') => ({
+const ctaScene = (A, title = 'Pedí por mayor desde la web', shop = null) => ({
   dur: 3.6,
   sfx: [[0.2, 'rise'], [1, 'bling']],
   draw(ctx, t) {
@@ -157,9 +157,9 @@ const ctaScene = (A, title = 'Pedí por mayor desde la web') => ({
     const s = 0.85 + 0.15 * appear(t, 0, 0.6);
     logo(ctx, A.logo, W / 2, 560, 240 * s);
     text(ctx, title, W / 2, 860, { size: 84, font: SERIF, alpha: appear(t, 0.2), dy: 30 * (1 - appear(t, 0.2)) });
-    text(ctx, 'Elegís, armás tu pedido y nos llega por WhatsApp', W / 2, 1120, { size: 46, weight: 500, color: '#fce7f3', alpha: appear(t, 0.6) });
-    pill(ctx, 'Link en la bio 👆', W / 2, 1330, { bg: '#fff', fg: PINK, size: 48, alpha: appear(t, 1) });
-    text(ctx, WEB, W / 2, 1600, { size: 38, color: '#fbcfe8', alpha: appear(t, 1.2) });
+    text(ctx, shop ? shop.line : 'Elegís, armás tu pedido y nos llega por WhatsApp', W / 2, 1120, { size: 46, weight: 500, color: '#fce7f3', alpha: appear(t, 0.6) });
+    pill(ctx, shop ? shop.pill : 'Link en la bio 👆', W / 2, 1330, { bg: '#fff', fg: PINK, size: 48, alpha: appear(t, 1) });
+    text(ctx, shop ? shop.foot : WEB, W / 2, 1600, { size: 38, color: '#fbcfe8', alpha: appear(t, 1.2) });
   },
 });
 
@@ -317,7 +317,7 @@ const REELS = {
         },
       },
       ...items.map((a, i) => productScene(A, a, A.imgs[i], { index: i + 1, total: n, badge: a.isNew ? 'NOVEDAD' : hasOffer(a) ? 'OFERTA' : '' })),
-      ctaScene(A, extra.hooks?.cta || '¿Cuál sumás a tu local?'),
+      ctaScene(A, extra.hooks?.cta || '¿Cuál sumás a tu local?', extra.retail),
     ]);
   },
 
@@ -375,7 +375,7 @@ const REELS = {
           pill(ctx, 'Comentá tu número 👇', W / 2, 1650, { size: 50, alpha: appear(t, 1.2) });
         },
       },
-      ctaScene(A, 'Todos disponibles en la web'),
+      ctaScene(A, extra.retail ? '¡Te esperamos en el local! 💗' : 'Todos disponibles en la web', extra.retail),
     ]);
   },
 
@@ -426,11 +426,11 @@ const REELS = {
             ctx.fillText(price, -cw / 2 + 40, ch / 2 - 44);
             ctx.restore();
           });
-          text(ctx, 'Todo a precio mayorista 💗', W / 2, 130, { size: 62, font: SERIF, color: DARK, alpha: appear(t, 0.2) });
-          pill(ctx, 'Armá tu pedido en la web', W / 2, H - 170, { size: 46, alpha: appear(t, list.length * 0.9 + 0.3) });
+          text(ctx, extra.retail ? 'Todo esto te espera 💗' : 'Todo a precio mayorista 💗', W / 2, 130, { size: 62, font: SERIF, color: DARK, alpha: appear(t, 0.2) });
+          pill(ctx, extra.retail ? 'Vení a buscarlo al local' : 'Armá tu pedido en la web', W / 2, H - 170, { size: 46, alpha: appear(t, list.length * 0.9 + 0.3) });
         },
       },
-      ctaScene(A),
+      extra.retail ? ctaScene(A, extra.hooks?.cta, extra.retail) : ctaScene(A),
     ]);
   },
 
@@ -573,7 +573,7 @@ const REELS = {
   },
 
   /** 3 tips (vender más o cuidado de la lencería), solo texto. ~21 s */
-  async tips(items, { title, tips }) {
+  async tips(items, { title, tips, retail: shop }) {
     const A = await assets([]);
     return sequence([
       {
@@ -596,7 +596,7 @@ const REELS = {
           if (body) text(ctx, body, W / 2, y + 60, { size: 52, weight: 500, color: '#475569', alpha: appear(t, 0.9), maxLines: 5 });
         },
       })),
-      ctaScene(A, 'Seguinos para más tips 💗'),
+      ctaScene(A, 'Seguinos para más tips 💗', shop),
     ]);
   },
 };

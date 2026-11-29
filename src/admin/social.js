@@ -69,7 +69,7 @@ export function wrap(ctx, text, maxWidth, maxLines) {
   return lines;
 }
 
-export async function drawPost(a, format = 'post') {
+export async function drawPost(a, format = 'post', opts = {}) {
   const [W, H] = SIZES[format];
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -172,13 +172,13 @@ export async function drawPost(a, format = 'post') {
   }
   ctx.font = `600 ${story ? 36 : 30}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = '#475569';
-  ctx.fillText(`mayorista ${a.presentation || ''}`.trim(), px, y);
+  ctx.fillText(`${opts.retail ? '' : 'mayorista '}${a.presentation || ''}`.trim(), px, y);
 
   // Pie
   ctx.font = `700 ${story ? 36 : 28}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = DARK;
   ctx.textAlign = 'center';
-  ctx.fillText(story ? 'Pedí desde unicamayoristalenceria.com.ar' : 'unicamayoristalenceria.com.ar', W / 2, H - (story ? 70 : 28));
+  ctx.fillText(opts.foot || (story ? 'Pedí desde unicamayoristalenceria.com.ar' : 'unicamayoristalenceria.com.ar'), W / 2, H - (story ? 70 : 28));
   ctx.textAlign = 'left';
 
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
