@@ -1575,7 +1575,7 @@ function renderBrandOptions() {
 }
 
 function filteredArticles() {
-  // Busca en título, marca, código, descripción, categoría y subcategoría; sin importar tildes
+  // Busca en título, marca, código, descripción, colores, categoría y subcategoría; sin importar tildes
   // ni mayúsculas, y cada palabra por separado ("bikinis kaury" encuentra bikinis de Kaury).
   const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const words = plain($('#articleSearchInput').value).split(/\s+/).filter(Boolean);
@@ -1584,8 +1584,9 @@ function filteredArticles() {
   const brand = $('#articleBrandFilter').value;
   const onlyNew = $('#articleNewFilter').value === 'new';
   return state.articles.filter((a) => {
-    const hay = plain(`${a.title} ${a.brand} ${a.code} ${a.description} ${a.saleType} ${subIdsOf(a).map(subcategoryPath).join(' ')}`);
-    return words.every((w) => matches(hay, w)) && (brand === 'all' || a.brand === brand) && (!onlyNew || a.isNew);
+    const hay = plain(`${a.title} ${a.brand} ${a.code} ${a.description} ${a.saleType} ${(a.colors || []).join(' ')} ${subIdsOf(a).map(subcategoryPath).join(' ')}`);
+    // "rojo/blanco" = rojo o blanco
+    return words.every((w) => { const alts = w.split("/").filter(Boolean); return !alts.length || alts.some((alt) => matches(hay, alt)); }) && (brand === 'all' || a.brand === brand) && (!onlyNew || a.isNew);
   });
 }
 
