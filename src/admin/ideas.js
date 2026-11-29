@@ -898,6 +898,7 @@ async function makeResult(key, day = '') {
     r.sub = sub;
     r.items = items;
     if (!r.items.length) return null;
+    r.baseTitle = r.title;
     if (sub) r.title += ` · ${subName(sub)}`;
   }
   return buildResult(r);
@@ -1123,6 +1124,12 @@ function renderResults() {
   ${
     r.items
       ? `<div class="mt-2">
+      <label class="mb-2 flex flex-wrap items-center gap-2 text-xs font-bold text-on-surface-variant">Subcategoría de esta publicación
+        <select data-result-sub class="min-w-0 max-w-full bg-surface-container-lowest px-2 py-1.5 pr-7 rounded-lg text-xs font-semibold text-on-surface border-none focus:ring-2 focus:ring-primary">
+          <option value="all"${r.sub ? '' : ' selected'}>Mezclar subcategorías</option>
+          ${subOptions(IDEAS[r.idea]).map(([id, items]) => `<option value="${esc(id)}"${id === r.sub ? ' selected' : ''}>${esc(subName(id))} (${items.length})</option>`).join('')}
+        </select>
+      </label>
       <p class="text-xs font-bold text-on-surface-variant mb-1">Artículos de esta publicación${r.sub ? ` (de ${esc(subName(r.sub))})` : ''}: cambiá el que quieras${retail() ? ' y su precio' : ''}</p>
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">${r.items
         .map((a, i) => {
@@ -1364,6 +1371,33 @@ export function initIdeas(deps) {
       ui.sub = e.target.value;
       ui.seed = 0;
       build($('[data-idea-action="build"]'));
+    }
+    // Subcategoría de una sola publicación (ej. un día del plan): cambia solo esa
+    const subSel = e.target.closest('[data-result-sub]');
+    if (subSel) {
+      const r = ui.results[Number(subSel.closest('[data-result]').dataset.result)];
+      const idea = IDEAS[r?.idea];
+      if (!r || !idea) return;
+      const saved = [ui.sub, ui.planDay];
+      ui.sub = subSel.value;
+      ui.planDay = 0;
+      const pick = smartPick(idea);
+      [ui.sub, ui.planDay] = saved;
+      if (pick.items.length < (idea.exact ? idea.n : 1)) {
+        subSel.value = r.sub || 'all';
+        return d.showToast(`En esa subcategoría no hay suficientes artículos con foto para esta idea${idea.exact ? ` (necesita ${idea.n})` : ''}.`, 'error');
+      }
+      r.sub = pick.sub;
+      r.items = pick.items;
+      r.video = null;
+      const base = r.baseTitle || r.title.split(' · ')[0];
+      r.baseTitle = base;
+      r.title = r.sub ? `${base} · ${subName(r.sub)}` : base;
+      subSel.disabled = true;
+      await buildResult(r);
+      renderResults();
+      d.showToast('Listo: se cambió solo esta publicación.');
+      return;
     }
     const swap = e.target.closest('[data-swap]');
     if (swap) {
