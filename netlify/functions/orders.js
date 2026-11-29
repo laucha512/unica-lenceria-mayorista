@@ -10,7 +10,8 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { error, handle, HttpError, idParam, json, readJson, requireAuth } from '../lib/http.js';
 import { readCollection, updateCollection } from '../lib/store.js';
-import { findUsableCoupon, ORDER_STATUSES, validateOrder } from '../lib/validate.js';
+import { couponSubIds, findUsableCoupon, ORDER_STATUSES, validateOrder } from '../lib/validate.js';
+import { subIdsOf } from '../../src/shared/tree.js';
 import { sendPush } from '../lib/push.js';
 import { formatPrice } from '../../src/config.js';
 
@@ -51,10 +52,14 @@ function normalizeOrder(o) {
   return { ...o, status, items, batches: o.batches || 1 };
 }
 
-/** Totales; con cupón, el descuento va sobre todo el pedido. */
+/** ¿Al artículo de esta línea le corre el cupón? (sin categorías = toda la web) */
+const couponFits = (coupon, line) => !coupon.subIds?.length || (line.subs || []).some((id) => coupon.subIds.includes(id));
+
+/** Totales; con cupón, el descuento va sobre los artículos donde corre. */
 function withTotals(o) {
   const gross = o.items.reduce((t, l) => t + l.subtotal, 0);
-  const discount = o.coupon ? Math.round((gross * o.coupon.percent) / 100) : 0;
+  const base = o.coupon ? o.items.filter((l) => couponFits(o.coupon, l)).reduce((t, l) => t + l.subtotal, 0) : 0;
+  const discount = o.coupon ? Math.round((base * o.coupon.percent) / 100) : 0;
   return { ...o, gross, discount, total: gross - discount, packs: o.items.reduce((n, l) => n + l.qty, 0) };
 }
 
@@ -69,7 +74,7 @@ export default handle(async (req, context) => {
       if (couponWanted) {
         const c = findUsableCoupon(await readCollection('coupons'), couponWanted);
         if (!c) throw new HttpError(`El cupón ${couponWanted} no existe o ya no tiene usos disponibles. Quitalo y volvé a enviar.`, 409);
-        coupon = { code: c.code, percent: c.percent };
+        coupon = { code: c.code, percent: c.percent, subIds: couponSubIds(c, await readCollection('subcategories')) };
       }
       let couponUsed = false;
       const catalog = new Map((await readCollection('articles')).map((a) => [a.id, a]));
@@ -79,7 +84,7 @@ export default handle(async (req, context) => {
           const a = catalog.get(i.id);
           if (!a) return null;
           const price = packPrice(a);
-          return { ...i, brand: a.brand, code: a.code || '', title: a.title, presentation: a.presentation, price, subtotal: price * i.qty, prepared: 0, addedAt: now };
+          return { ...i, brand: a.brand, code: a.code || '', title: a.title, presentation: a.presentation, price, subtotal: price * i.qty, subs: subIdsOf(a), prepared: 0, addedAt: now };
         })
         .filter(Boolean);
       if (!lines.length) throw new HttpError('Los artículos del pedido ya no están disponibles.');
@@ -138,7 +143,8 @@ export default handle(async (req, context) => {
         couponUsed = !!coupon;
         return { list: [created, ...list].slice(0, MAX_ORDERS), result: { order: created, merged: false } };
       });
-      if (couponUsed && !result.repeated) {
+      // Solo gasta un uso si de verdad hubo descuento (si no tenía artículos de esas categorías, no)
+      if (couponUsed && !result.repeated && result.order.discount > 0) {
         // Gasta un uso del cupón
         await updateCollection('coupons', (list) => {
           const i = list.findIndex((c) => c.code === coupon.code);
@@ -162,7 +168,7 @@ export default handle(async (req, context) => {
         if (typeof context?.waitUntil === 'function') context.waitUntil(notice);
         else await Promise.race([notice, new Promise((r) => setTimeout(r, 3000))]);
       }
-      return json({ ok: true, code: order.code, number: order.number, merged, coupon: order.coupon || null }, merged ? 200 : 201);
+      return json({ ok: true, code: order.code, number: order.number, merged, coupon: order.coupon ? { code: order.coupon.code, percent: order.coupon.percent } : null, discount: order.discount || 0 }, merged ? 200 : 201);
     }
 
     case 'GET': {

@@ -1,20 +1,22 @@
 // GET    /api/coupons?code=XXX -> { code, percent } si el cupón sirve (público, para el carrito)
 // GET    /api/coupons          -> todos los cupones (admin)
 // POST   /api/coupons          -> crea uno: { code, percent, maxUses } (admin)
-// PUT    /api/coupons?id=ID    -> cambia %, usos o lo activa/pausa (admin)
+// PUT    /api/coupons?id=ID    -> cambia %, usos, días, categorías o lo activa/pausa (admin)
 // DELETE /api/coupons?id=ID    -> lo borra (admin)
 // Cada pedido que se envía con el cupón gasta un uso (lo cuenta /api/orders).
 import { randomUUID } from 'node:crypto';
 import { error, handle, HttpError, idParam, json, readJson, requireAuth } from '../lib/http.js';
 import { readCollection, updateCollection } from '../lib/store.js';
-import { findUsableCoupon, validateCoupon } from '../lib/validate.js';
+import { couponSubIds, findUsableCoupon, validateCoupon } from '../lib/validate.js';
 
 export default handle(async (req) => {
   const lookup = req.method === 'GET' && new URL(req.url).searchParams.get('code');
   if (lookup !== null && lookup !== false) {
     const c = findUsableCoupon(await readCollection('coupons'), lookup);
     if (!c) throw new HttpError('Ese cupón no existe o ya no tiene usos disponibles.', 404);
-    return json({ code: c.code, percent: c.percent });
+    const [subs, cats] = await Promise.all([readCollection('subcategories'), readCollection('categories')]);
+    const categories = (c.categoryIds || []).map((id) => cats.find((x) => x.id === id)?.name).filter(Boolean);
+    return json({ code: c.code, percent: c.percent, subIds: couponSubIds(c, subs), categories, expiresAt: c.expiresAt || null });
   }
   requireAuth(req);
   switch (req.method) {

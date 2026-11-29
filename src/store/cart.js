@@ -4,6 +4,7 @@ import { whatsappLink, formatPrice } from '../config.js';
 import { formatWhatsapp, normalizeWhatsapp } from '../shared/phone.js';
 import { isSoldOut } from '../shared/stock.js';
 import { esc, safeImg } from '../shared/utils.js';
+import { subIdsOf } from '../shared/tree.js';
 
 // v2: una línea = un color + un talle (se descartan pedidos guardados con selección múltiple).
 const STORE_KEY = 'unica_pedido_v2';
@@ -15,7 +16,7 @@ const state = {
   items: [], // [{ key, id, qty, colors: [], sizes: [] }]
   info: { phone: '', name: '', city: '', delivery: '', notes: '' },
   articles: new Map(), // id -> artículo (datos actuales de la API)
-  coupon: null, // { code, percent } ya revisado con el servidor
+  coupon: null, // { code, percent, subIds, categories, expiresAt } ya revisado con el servidor
 };
 
 const cleanList = (v) =>
@@ -35,7 +36,12 @@ function load() {
         });
     }
     if (data?.coupon && typeof data.coupon.code === 'string' && Number.isInteger(data.coupon.percent)) {
-      state.coupon = { code: data.coupon.code.slice(0, 20), percent: Math.min(90, Math.max(1, data.coupon.percent)) };
+      const c = data.coupon;
+      const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 300) : []);
+      // Si ya venció mientras estaba guardado, no se aplica
+      if (!c.expiresAt || Date.parse(c.expiresAt) > Date.now()) {
+        state.coupon = { code: c.code.slice(0, 20), percent: Math.min(90, Math.max(1, c.percent)), subIds: strings(c.subIds), categories: strings(c.categories), expiresAt: c.expiresAt || null };
+      }
     }
     if (data?.info && typeof data.info === 'object') {
       for (const k of Object.keys(state.info)) state.info[k] = String(data.info[k] || '').slice(0, 400);
@@ -65,7 +71,11 @@ function lines() {
 export const totals = () => {
   const ls = lines();
   const gross = ls.reduce((t, l) => t + l.qty * packPrice(l.article), 0);
-  const discount = state.coupon ? Math.round((gross * state.coupon.percent) / 100) : 0;
+  // Con categorías, el descuento va solo sobre esos artículos
+  const c = state.coupon;
+  const fits = (l) => !c?.subIds?.length || subIdsOf(l.article).some((id) => c.subIds.includes(id));
+  const base = c ? ls.filter(fits).reduce((t, l) => t + l.qty * packPrice(l.article), 0) : 0;
+  const discount = c ? Math.round((base * c.percent) / 100) : 0;
   return {
     count: ls.reduce((n, l) => n + l.qty, 0),
     gross,
@@ -125,7 +135,7 @@ export function buildMessage({ code = '', merged = false } = {}) {
     out.push(`   ${l.qty} x ${a.presentation} a ${formatPrice(price)} = ${formatPrice(l.qty * price)}`);
   });
   if (discount) {
-    out.push('', `Subtotal: ${formatPrice(gross)}`, `Cupón ${state.coupon.code} (-${state.coupon.percent}%): -${formatPrice(discount)}`);
+    out.push('', `Subtotal: ${formatPrice(gross)}`, `Cupón ${state.coupon.code} (-${state.coupon.percent}%${state.coupon.categories?.length ? ` en ${state.coupon.categories.join(', ')}` : ''}): -${formatPrice(discount)}`);
   }
   out.push(...(discount ? [] : ['']), `${merged ? 'Total de lo que sumo' : 'Total estimado'}${discount ? ' con descuento' : ''}: ${formatPrice(total)} (${count} ${count === 1 ? 'pack' : 'packs'})`);
   const { name, city, delivery, notes } = state.info;
@@ -224,7 +234,17 @@ function render() {
   $('#couponApplied').classList.toggle('hidden', !c);
   $('#couponForm').classList.toggle('hidden', !!c);
   $('#cartDiscountRows').classList.toggle('hidden', !discount);
-  if (c) $('#couponAppliedText').textContent = `Cupón ${c.code}: ${c.percent}% de descuento`;
+  if (c) {
+    $('#couponAppliedText').textContent = `Cupón ${c.code}: ${c.percent}% de descuento${c.categories?.length ? ` en ${c.categories.join(', ')}` : ''}`;
+    const note = $('#couponNote');
+    const ends = c.expiresAt ? new Date(c.expiresAt).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' }) : '';
+    note.textContent = !discount && ls.length
+      ? `No tenés artículos de ${c.categories.join(', ')} en el pedido: el descuento se aplica cuando sumes alguno.`
+      : ends
+        ? `Válido hasta el ${ends}.`
+        : '';
+    note.classList.toggle('hidden', !note.textContent);
+  }
   $('#cartGross').textContent = formatPrice(gross);
   $('#cartDiscountLabel').textContent = c ? `Cupón ${c.code} (-${c.percent}%)` : '';
   $('#cartDiscount').textContent = `-${formatPrice(discount)}`;
@@ -468,11 +488,11 @@ export function initCart({ onUpdate } = {}) {
       const res = await fetch(`/api/coupons?code=${encodeURIComponent(code)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return couponMsg(data.error || 'Ese cupón no es válido.');
-      state.coupon = { code: data.code, percent: data.percent };
+      state.coupon = { code: data.code, percent: data.percent, subIds: data.subIds || [], categories: data.categories || [], expiresAt: data.expiresAt || null };
       $('#couponInput').value = '';
       save();
       render();
-      couponMsg(`¡Listo! Se aplicó ${data.percent}% de descuento.`, true);
+      couponMsg(`¡Listo! Se aplicó ${data.percent}% de descuento${data.categories?.length ? ` en ${data.categories.join(', ')}` : ''}.`, true);
     } catch {
       couponMsg('No se pudo revisar el cupón. Probá de nuevo.');
     } finally {

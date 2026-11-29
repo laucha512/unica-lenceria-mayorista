@@ -316,6 +316,7 @@ async function loadAll() {
     ]);
     Object.assign(state, { articles, brands, banners, branches, categories, subcategories, contact, staff, restock, clientInfo });
     renderAll();
+    if (state.tab === 'cupones') loadCoupons(true); // las categorías ya están
     startLive(); // visitas en vivo y pedidos, cada 2 minutos
     loadPriceHistory();
     updatePushUI();
@@ -2888,7 +2889,7 @@ $('#brandListContainer').addEventListener('click', async (e) => {
 /* ================================================================ Inicio */
 
 initIdeas({ state, showToast, call });
-initCoupons({ showToast, call });
+initCoupons({ state, showToast, call });
 initSubtitles({ showToast });
 initCategories({
   state,

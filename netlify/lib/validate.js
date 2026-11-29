@@ -352,7 +352,7 @@ function intIn(obj, key, label, min, max) {
 }
 
 export function validateCoupon(body, { partial = false } = {}) {
-  return pick(
+  const out = pick(
     body,
     {
       code: (b) => {
@@ -361,20 +361,40 @@ export function validateCoupon(body, { partial = false } = {}) {
         return c;
       },
       percent: (b) => intIn(b, 'percent', 'El descuento (%)', 1, 90),
-      maxUses: (b) => intIn(b, 'maxUses', 'Los usos disponibles', 1, 100000),
+      // 0 o vacío = sin límite de usos
+      maxUses: (b) => (b.maxUses === '' || b.maxUses === null || b.maxUses === undefined ? 0 : intIn(b, 'maxUses', 'Los usos disponibles', 0, 100000)),
       active: (b) => (b.active === undefined ? true : bool(b, 'active', 'Activo')),
+      // Vacío = toda la web; si no, solo los artículos de esas categorías
+      categoryIds: (b) => {
+        const raw = b.categoryIds ?? [];
+        if (!Array.isArray(raw) || raw.length > 50) throw new HttpError('Las categorías del cupón no son válidas.');
+        return [...new Set(raw.map((x) => optionalId({ x }, 'x', 'La categoría')).filter(Boolean))];
+      },
     },
     { partial }
   );
+  // Días habilitado: 0 o vacío = sin vencimiento. Se cuenta desde hoy.
+  if ('days' in body || !partial) {
+    const days = body.days === '' || body.days === null || body.days === undefined ? 0 : intIn(body, 'days', 'Los días habilitado', 0, 3650);
+    out.expiresAt = days ? new Date(Date.now() + days * 86400000).toISOString() : null;
+  }
+  return out;
 }
 
-/** El cupón con esa palabra clave, si está activo y le quedan usos. */
+const couponExpired = (c) => !!c.expiresAt && Date.parse(c.expiresAt) <= Date.now();
+const couponUsedUp = (c) => c.maxUses > 0 && (c.uses || 0) >= c.maxUses;
+
+/** El cupón con esa palabra clave, si está activo, no venció y le quedan usos. */
 export function findUsableCoupon(list, code) {
   const c = list.find((x) => x.code === couponCode(code));
-  return c && c.active !== false && (c.uses || 0) < c.maxUses ? c : null;
+  return c && c.active !== false && !couponExpired(c) && !couponUsedUp(c) ? c : null;
 }
 
-export const PRESENCE_VIEWS =['tienda', 'producto', 'pedido'];
+/** Subcategorías donde corre el cupón (vacío = toda la web). */
+export const couponSubIds = (coupon, subcategories) =>
+  coupon.categoryIds?.length ? subcategories.filter((s) => coupon.categoryIds.includes(s.categoryId)).map((s) => s.id) : [];
+
+export const PRESENCE_VIEWS = ['tienda', 'producto', 'pedido'];
 
 /** Aviso de una persona navegando la tienda (anónimo: un id al azar por pestaña). */
 export function validatePresence(body) {
