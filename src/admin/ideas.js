@@ -1048,15 +1048,6 @@ export function renderIdeas() {
   <div class="flex flex-wrap gap-2" role="group" aria-label="Ideas genéricas">${group('gen')}</div>
   <p class="mt-4 text-sm text-on-surface-variant">${esc(ui.idea === 'plan' ? 'Arma la semana completa: lunes foto de novedades, martes reel, miércoles foto genérica, jueves reel y viernes ofertas o encuesta. Cada semana cambia sola.' : idea.hint)}</p>
   <div class="mt-3 flex flex-wrap items-center gap-2">
-    ${
-      ui.idea === 'plan' || (idea && !idea.generic && !idea.tips)
-        ? `<select id="ideaSub" aria-label="Subcategoría" class="bg-surface-container-low px-3 py-2 pr-8 rounded-xl text-sm border-none focus:ring-2 focus:ring-primary font-medium max-w-full">
-            <option value="auto"${ui.sub === 'auto' ? ' selected' : ''}>Subcategoría: automática (primero la de la época)</option>
-            <option value="all"${ui.sub === 'all' ? ' selected' : ''}>Mezclar subcategorías</option>
-            ${subOptions(idea || { pool: withPhoto }).map(([id, list]) => `<option value="${esc(id)}"${id === ui.sub ? ' selected' : ''}>${esc(subName(id))} (${list.length})</option>`).join('')}
-          </select>`
-        : ''
-    }
     ${idea?.needsBrand ? `<select id="ideaBrand" aria-label="Marca" class="bg-surface-container-low px-3 py-2 pr-8 rounded-xl text-sm border-none focus:ring-2 focus:ring-primary font-medium">${brands.map(([b, n]) => `<option value="${esc(b)}"${b === ui.brand ? ' selected' : ''}>${esc(b)} (${n})</option>`).join('')}</select>` : ''}
     ${
       idea?.generic || ui.idea === 'plan'
@@ -1127,7 +1118,7 @@ function renderResults() {
       <label class="mb-2 flex flex-wrap items-center gap-2 text-xs font-bold text-on-surface-variant">Subcategoría de esta publicación
         <select data-result-sub class="min-w-0 max-w-full bg-surface-container-lowest px-2 py-1.5 pr-7 rounded-lg text-xs font-semibold text-on-surface border-none focus:ring-2 focus:ring-primary">
           <option value="all"${r.sub ? '' : ' selected'}>Mezclar subcategorías</option>
-          ${subOptions(IDEAS[r.idea]).map(([id, items]) => `<option value="${esc(id)}"${id === r.sub ? ' selected' : ''}>${esc(subName(id))} (${items.length})</option>`).join('')}
+          ${subOptions(IDEAS[r.idea]).filter(([id, items]) => id === r.sub || items.length >= (IDEAS[r.idea].exact ? IDEAS[r.idea].n : 1)).map(([id, items]) => `<option value="${esc(id)}"${id === r.sub ? ' selected' : ''}>${esc(subName(id))} (${items.length})</option>`).join('')}
         </select>
       </label>
       <p class="text-xs font-bold text-on-surface-variant mb-1">Artículos de esta publicación${r.sub ? ` (de ${esc(subName(r.sub))})` : ''}: cambiá el que quieras${retail() ? ' y su precio' : ''}</p>
@@ -1219,6 +1210,7 @@ async function deliverReel(r, button, action) {
 }
 
 async function build(button, opts = {}) {
+  ui.sub = 'auto'; // la subcategoría se elige en cada publicación
   const label = button?.lastElementChild;
   const original = label?.textContent;
   if (label) label.textContent = 'Armando…';
@@ -1394,9 +1386,14 @@ export function initIdeas(deps) {
       r.baseTitle = base;
       r.title = r.sub ? `${base} · ${subName(r.sub)}` : base;
       subSel.disabled = true;
-      await buildResult(r);
+      d.showToast('Armando con la nueva subcategoría…');
+      try {
+        await buildResult(r);
+        d.showToast('Listo: se cambió esta publicación.');
+      } catch (err) {
+        d.showToast(err.message || 'No se pudo cambiar.', 'error');
+      }
       renderResults();
-      d.showToast('Listo: se cambió solo esta publicación.');
       return;
     }
     const swap = e.target.closest('[data-swap]');
