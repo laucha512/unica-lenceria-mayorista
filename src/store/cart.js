@@ -15,6 +15,7 @@ const state = {
   items: [], // [{ key, id, qty, colors: [], sizes: [] }]
   info: { phone: '', name: '', city: '', delivery: '', notes: '' },
   articles: new Map(), // id -> artículo (datos actuales de la API)
+  coupon: null, // { code, percent } ya revisado con el servidor
 };
 
 const cleanList = (v) =>
@@ -33,6 +34,9 @@ function load() {
           return { key: keyOf(i.id, colors, sizes), id: i.id, qty: Math.min(i.qty, MAX_QTY), colors, sizes };
         });
     }
+    if (data?.coupon && typeof data.coupon.code === 'string' && Number.isInteger(data.coupon.percent)) {
+      state.coupon = { code: data.coupon.code.slice(0, 20), percent: Math.min(90, Math.max(1, data.coupon.percent)) };
+    }
     if (data?.info && typeof data.info === 'object') {
       for (const k of Object.keys(state.info)) state.info[k] = String(data.info[k] || '').slice(0, 400);
     }
@@ -43,7 +47,7 @@ function load() {
 
 function save() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ items: state.items, info: state.info }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ items: state.items, info: state.info, coupon: state.coupon }));
   } catch {
     /* ignore */
   }
@@ -60,9 +64,13 @@ function lines() {
 
 export const totals = () => {
   const ls = lines();
+  const gross = ls.reduce((t, l) => t + l.qty * packPrice(l.article), 0);
+  const discount = state.coupon ? Math.round((gross * state.coupon.percent) / 100) : 0;
   return {
     count: ls.reduce((n, l) => n + l.qty, 0),
-    total: ls.reduce((t, l) => t + l.qty * packPrice(l.article), 0),
+    gross,
+    discount,
+    total: gross - discount,
     lines: ls,
   };
 };
@@ -105,7 +113,7 @@ const selectionText = (l) => [
 
 /** Mensaje de WhatsApp. Con `code` (lo da el servidor) lo incluye; `merged` = se suma a un pedido abierto. */
 export function buildMessage({ code = '', merged = false } = {}) {
-  const { lines: ls, total, count } = totals();
+  const { lines: ls, total, gross, discount, count } = totals();
   const out = merged
     ? [`¡Hola ÚNICA LENCERÍA! Quiero sumar esto a mi pedido ${code}:`, '']
     : ['¡Hola ÚNICA LENCERÍA! Quiero hacer este pedido mayorista:', ...(code ? [`Código de pedido: ${code}`] : []), ''];
@@ -116,7 +124,10 @@ export function buildMessage({ code = '', merged = false } = {}) {
     out.push(`   ${selectionText(l).join(' · ')}`);
     out.push(`   ${l.qty} x ${a.presentation} a ${formatPrice(price)} = ${formatPrice(l.qty * price)}`);
   });
-  out.push('', `${merged ? 'Total de lo que sumo' : 'Total estimado'}: ${formatPrice(total)} (${count} ${count === 1 ? 'pack' : 'packs'})`);
+  if (discount) {
+    out.push('', `Subtotal: ${formatPrice(gross)}`, `Cupón ${state.coupon.code} (-${state.coupon.percent}%): -${formatPrice(discount)}`);
+  }
+  out.push(...(discount ? [] : ['']), `${merged ? 'Total de lo que sumo' : 'Total estimado'}${discount ? ' con descuento' : ''}: ${formatPrice(total)} (${count} ${count === 1 ? 'pack' : 'packs'})`);
   const { name, city, delivery, notes } = state.info;
   const extra = [
     name && `Nombre / comercio: ${name}`,
@@ -180,7 +191,7 @@ function lineItem(l) {
 }
 
 function render() {
-  const { count, total, lines: ls } = totals();
+  const { count, total, gross, discount, lines: ls } = totals();
   const empty = ls.length === 0;
 
   // Contadores del header y píldora flotante
@@ -208,6 +219,15 @@ function render() {
     ? 'Sumá artículos y enviá el pedido por WhatsApp.'
     : `${ls.length} ${ls.length === 1 ? 'línea' : 'líneas'} · ${count} ${count === 1 ? 'pack' : 'packs'}`;
   $('#cartTotal').textContent = formatPrice(total);
+  // Cupón
+  const c = state.coupon;
+  $('#couponApplied').classList.toggle('hidden', !c);
+  $('#couponForm').classList.toggle('hidden', !!c);
+  $('#cartDiscountRows').classList.toggle('hidden', !discount);
+  if (c) $('#couponAppliedText').textContent = `Cupón ${c.code}: ${c.percent}% de descuento`;
+  $('#cartGross').textContent = formatPrice(gross);
+  $('#cartDiscountLabel').textContent = c ? `Cupón ${c.code} (-${c.percent}%)` : '';
+  $('#cartDiscount').textContent = `-${formatPrice(discount)}`;
   // Sin compra mínima: se puede enviar con cualquier pedido.
   $('#cartSend').href = empty ? '#' : whatsappLink(buildMessage());
 
@@ -395,11 +415,23 @@ export function initCart({ onUpdate } = {}) {
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: state.items.map(({ id, qty, colors, sizes }) => ({ id, qty, colors, sizes })), info: state.info }),
+        body: JSON.stringify({ items: state.items.map(({ id, qty, colors, sizes }) => ({ id, qty, colors, sizes })), info: state.info, coupon: state.coupon?.code || '' }),
         signal: ctrl.signal,
       });
       clearTimeout(timer);
       if (res.ok) result = await res.json();
+      else if (res.status === 409 && state.coupon) {
+        // El cupón ya no sirve (se agotó o lo pausaron): no se envía con un descuento que no corre
+        const msg = (await res.json().catch(() => ({}))).error || 'Ese cupón ya no está disponible.';
+        state.coupon = null;
+        save();
+        render();
+        if (win && !win.closed) win.close();
+        showSendError(`${msg} Lo quitamos: revisá el total y volvé a enviar.`);
+        sending = false;
+        setSendBusy(false);
+        return;
+      }
     } catch {
       /* sin conexión con el servidor: el mensaje sale igual, sin código */
     }
@@ -409,6 +441,7 @@ export function initCart({ onUpdate } = {}) {
     if (result) {
       // Enviado: el carrito queda vacío; lo próximo que agregue se suma a este pedido.
       state.items = [];
+      state.coupon = null; // el cupón se usa una vez por pedido
       save();
       sentNotice = result.merged
         ? `Listo: lo sumamos a tu pedido ${result.code}. Si querés agregar algo más, sumalo y volvé a enviar.`
@@ -417,6 +450,40 @@ export function initCart({ onUpdate } = {}) {
     }
     sending = false;
     setSendBusy(false);
+  });
+
+  const couponMsg = (text, ok = false) => {
+    const el = $('#couponMsg');
+    el.textContent = text;
+    el.className = `text-xs font-semibold ${ok ? 'text-emerald-700' : 'text-red-700'}${text ? '' : ' hidden'}`;
+  };
+  $('#couponForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = $('#couponInput').value.trim();
+    if (!code) return couponMsg('Escribí el cupón.');
+    const btn = $('#couponApply');
+    btn.disabled = true;
+    couponMsg('');
+    try {
+      const res = await fetch(`/api/coupons?code=${encodeURIComponent(code)}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return couponMsg(data.error || 'Ese cupón no es válido.');
+      state.coupon = { code: data.code, percent: data.percent };
+      $('#couponInput').value = '';
+      save();
+      render();
+      couponMsg(`¡Listo! Se aplicó ${data.percent}% de descuento.`, true);
+    } catch {
+      couponMsg('No se pudo revisar el cupón. Probá de nuevo.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('#couponRemove').addEventListener('click', () => {
+    state.coupon = null;
+    save();
+    render();
+    couponMsg('');
   });
 
   $('#cartClear').addEventListener('click', () => {

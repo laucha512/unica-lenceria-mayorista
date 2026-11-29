@@ -8,6 +8,7 @@ import { findDuplicates } from './duplicates.js';
 import { combos, comboKey, isSoldOut, soldOutCount } from '../shared/stock.js';
 import { applyPercent } from '../shared/prices.js';
 import { initIdeas, renderIdeas, loadSeason } from './ideas.js';
+import { initCoupons, loadCoupons } from './coupons.js';
 import { initSubtitles, renderSubtitles } from './subtitles.js';
 import { initCategories, renderCategories, subcategoryOptions, subcategoryPath } from './categories.js';
 import { subIdsOf, inSubs } from '../shared/tree.js';
@@ -336,7 +337,7 @@ function renderAll() {
 
 /* ================================================================ Navegación */
 
-const TABS = ['publicaciones', 'categorias', 'portadas', 'marcas', 'sucursales', 'contacto', 'pedidos', 'esperando', 'clientes', 'estadisticas', 'personal', 'redes'];
+const TABS = ['publicaciones', 'categorias', 'portadas', 'marcas', 'sucursales', 'contacto', 'pedidos', 'esperando', 'clientes', 'estadisticas', 'personal', 'redes', 'cupones'];
 
 function switchTab(tab, focus = true) {
   if (!TABS.includes(tab)) tab = 'publicaciones';
@@ -344,6 +345,7 @@ function switchTab(tab, focus = true) {
   // En el celular los 4 cuadros de arriba ocupan toda la pantalla: solo se muestran en Publicaciones y Pedidos.
   $('#kpiGrid').classList.toggle('max-sm:hidden', !['publicaciones', 'pedidos'].includes(tab));
   if (tab === 'estadisticas' && state.token && !stats.views) loadStatsViews();
+  if (tab === 'cupones' && state.token) loadCoupons();
   if (tab === 'redes') {
     if (!$('#ideasPanel').children.length) {
       renderIdeas();
@@ -594,7 +596,7 @@ function orderCard(o) {
         <span class="block text-[11px] text-on-surface-variant">${esc(dateTime(o.createdAt))} · ${packsWord(o.packs)} · ${esc(o.info.delivery || 'A coordinar')}${o.batches > 1 ? ` · <strong class="text-primary">sumó cosas ${o.batches - 1} ${o.batches === 2 ? 'vez' : 'veces'}</strong>` : ''}${preparedName(o) ? ` · Armó: <strong>${esc(preparedName(o))}</strong>` : ''}</span>
       </span>
       <span class="text-xs font-semibold ${prepared >= o.packs ? 'text-emerald-700' : 'text-on-surface-variant'}" title="Packs armados">Armado ${prepared}/${o.packs}</span>
-      <span class="font-bold whitespace-nowrap">${esc(formatPrice(o.total))}</span>
+      <span class="font-bold whitespace-nowrap">${esc(formatPrice(o.total))}${o.coupon ? `<span class="block text-[11px] font-bold text-emerald-700" title="Total sin descuento: ${esc(formatPrice(o.gross))}">🏷️ ${esc(o.coupon.code)} -${o.coupon.percent}%</span>` : ''}</span>
       <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${st.cls}">${st.label}</span>
     </summary>
     <div class="px-4 pb-4 border-t border-outline-variant/20">
@@ -2886,6 +2888,7 @@ $('#brandListContainer').addEventListener('click', async (e) => {
 /* ================================================================ Inicio */
 
 initIdeas({ state, showToast, call });
+initCoupons({ showToast, call });
 initSubtitles({ showToast });
 initCategories({
   state,

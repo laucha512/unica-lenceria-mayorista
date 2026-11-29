@@ -323,6 +323,7 @@ export function validateOrder(body) {
   return {
     items,
     phone,
+    coupon: couponCode(body.coupon),
     info: {
       phone: formatWhatsapp(phoneDisplay), // siempre igual: +54 9 341 720-3083
       name: text(info, 'name', { label: 'El nombre y comercio', min: 2, max: 80, required: true }),
@@ -333,7 +334,47 @@ export function validateOrder(body) {
   };
 }
 
-export const PRESENCE_VIEWS = ['tienda', 'producto', 'pedido'];
+/* ---------------------------------------------------------------- Cupones */
+
+/** Palabra clave en mayúsculas, sin espacios ni acentos: "verano 20" → "VERANO20". */
+export const couponCode = (v) =>
+  String(v ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 20);
+
+function intIn(obj, key, label, min, max) {
+  const n = Number(obj[key]);
+  if (!Number.isInteger(n) || n < min || n > max) throw new HttpError(`${label} debe ser un número entero entre ${min} y ${max}.`);
+  return n;
+}
+
+export function validateCoupon(body, { partial = false } = {}) {
+  return pick(
+    body,
+    {
+      code: (b) => {
+        const c = couponCode(b.code);
+        if (c.length < 3) throw new HttpError('La palabra clave tiene que tener al menos 3 letras o números.');
+        return c;
+      },
+      percent: (b) => intIn(b, 'percent', 'El descuento (%)', 1, 90),
+      maxUses: (b) => intIn(b, 'maxUses', 'Los usos disponibles', 1, 100000),
+      active: (b) => (b.active === undefined ? true : bool(b, 'active', 'Activo')),
+    },
+    { partial }
+  );
+}
+
+/** El cupón con esa palabra clave, si está activo y le quedan usos. */
+export function findUsableCoupon(list, code) {
+  const c = list.find((x) => x.code === couponCode(code));
+  return c && c.active !== false && (c.uses || 0) < c.maxUses ? c : null;
+}
+
+export const PRESENCE_VIEWS =['tienda', 'producto', 'pedido'];
 
 /** Aviso de una persona navegando la tienda (anónimo: un id al azar por pestaña). */
 export function validatePresence(body) {

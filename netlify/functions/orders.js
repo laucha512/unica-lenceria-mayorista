@@ -10,7 +10,7 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { error, handle, HttpError, idParam, json, readJson, requireAuth } from '../lib/http.js';
 import { readCollection, updateCollection } from '../lib/store.js';
-import { ORDER_STATUSES, validateOrder } from '../lib/validate.js';
+import { findUsableCoupon, ORDER_STATUSES, validateOrder } from '../lib/validate.js';
 import { sendPush } from '../lib/push.js';
 import { formatPrice } from '../../src/config.js';
 
@@ -51,18 +51,27 @@ function normalizeOrder(o) {
   return { ...o, status, items, batches: o.batches || 1 };
 }
 
-const withTotals = (o) => ({
-  ...o,
-  total: o.items.reduce((t, l) => t + l.subtotal, 0),
-  packs: o.items.reduce((n, l) => n + l.qty, 0),
-});
+/** Totales; con cupón, el descuento va sobre todo el pedido. */
+function withTotals(o) {
+  const gross = o.items.reduce((t, l) => t + l.subtotal, 0);
+  const discount = o.coupon ? Math.round((gross * o.coupon.percent) / 100) : 0;
+  return { ...o, gross, discount, total: gross - discount, packs: o.items.reduce((n, l) => n + l.qty, 0) };
+}
 
 const publicOrder = ({ visitor, lastSignature, lastAt, ...o }) => o;
 
 export default handle(async (req, context) => {
   switch (req.method) {
     case 'POST': {
-      const { items, phone, info } = validateOrder(await readJson(req, 32 * 1024));
+      const { items, phone, info, coupon: couponWanted } = validateOrder(await readJson(req, 32 * 1024));
+      // Cupón: se revisa acá (no se confía en el descuento que muestra el navegador)
+      let coupon = null;
+      if (couponWanted) {
+        const c = findUsableCoupon(await readCollection('coupons'), couponWanted);
+        if (!c) throw new HttpError(`El cupón ${couponWanted} no existe o ya no tiene usos disponibles. Quitalo y volvé a enviar.`, 409);
+        coupon = { code: c.code, percent: c.percent };
+      }
+      let couponUsed = false;
       const catalog = new Map((await readCollection('articles')).map((a) => [a.id, a]));
       const now = new Date().toISOString();
       const lines = items
@@ -91,8 +100,12 @@ export default handle(async (req, context) => {
           const batch = open.batches + 1;
           const added = lines.map((l, n) => ({ ...l, batch, lineId: `b${batch}-${n + 1}` }));
           const notes = info.notes && !open.info.notes.includes(info.notes) ? [open.info.notes, info.notes].filter(Boolean).join(' / ') : open.info.notes;
+          // Si el pedido abierto no tenía cupón y ahora trae uno, se aplica a todo el pedido
+          const addCoupon = coupon && !open.coupon;
+          couponUsed = !!addCoupon;
           list[i] = withTotals({
             ...open,
+            coupon: open.coupon || coupon || undefined,
             items: [...open.items, ...added],
             info: { ...open.info, ...Object.fromEntries(Object.entries(info).filter(([, v]) => v)), notes },
             batches: batch,
@@ -113,6 +126,7 @@ export default handle(async (req, context) => {
           phone,
           destination,
           info,
+          ...(coupon ? { coupon } : {}),
           items: lines.map((l, n) => ({ ...l, batch: 1, lineId: `b1-${n + 1}` })),
           batches: 1,
           visitor,
@@ -121,8 +135,17 @@ export default handle(async (req, context) => {
           createdAt: now,
           updatedAt: now,
         });
+        couponUsed = !!coupon;
         return { list: [created, ...list].slice(0, MAX_ORDERS), result: { order: created, merged: false } };
       });
+      if (couponUsed && !result.repeated) {
+        // Gasta un uso del cupón
+        await updateCollection('coupons', (list) => {
+          const i = list.findIndex((c) => c.code === coupon.code);
+          if (i !== -1) list[i] = { ...list[i], uses: (list[i].uses || 0) + 1, lastUsedAt: new Date().toISOString() };
+          return { list, result: null };
+        }).catch((err) => console.warn('No se pudo descontar el uso del cupón:', err?.message));
+      }
       const { order, merged, repeated } = result;
       if (!repeated) {
         // Aviso al celular del admin. No frena la respuesta al cliente (que está esperando para abrir WhatsApp).
@@ -139,7 +162,7 @@ export default handle(async (req, context) => {
         if (typeof context?.waitUntil === 'function') context.waitUntil(notice);
         else await Promise.race([notice, new Promise((r) => setTimeout(r, 3000))]);
       }
-      return json({ ok: true, code: order.code, number: order.number, merged }, merged ? 200 : 201);
+      return json({ ok: true, code: order.code, number: order.number, merged, coupon: order.coupon || null }, merged ? 200 : 201);
     }
 
     case 'GET': {

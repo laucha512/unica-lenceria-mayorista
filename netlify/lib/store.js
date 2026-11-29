@@ -23,6 +23,7 @@ const SEEDS = {
   duplicateDismissals: () => [], // pares de publicaciones marcados como "son distintas"
   orders: () => [],
   priceHistory: () => [], // últimos cambios de precios en bloque (para deshacer)
+  coupons: () => [], // cupones de descuento (palabra clave, %, usos)
   clients: () => [], // nombre, localidad y notas cargados a mano en Clientes
   staff: () => [], // personal que arma los pedidos
   restockRequests: () => [], // "avisame cuando vuelva" de las clientas

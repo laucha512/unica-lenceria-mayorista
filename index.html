@@ -726,7 +726,21 @@
     </form>
   </div>
   <div id="cartFooter" class="hidden border-t border-pink-100 px-5 py-4 bg-white space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <form id="couponForm" class="flex gap-2" novalidate>
+      <label for="couponInput" class="sr-only">Cupón de descuento</label>
+      <input id="couponInput" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="¿Tenés un cupón?" class="min-w-0 flex-1 rounded-full border-pink-200 focus:border-[#be185d] focus:ring-[#be185d] text-base px-4 py-2 uppercase placeholder:normal-case">
+      <button id="couponApply" type="submit" class="shrink-0 px-4 py-2 rounded-full bg-pink-100 text-[#be185d] font-bold text-sm hover:bg-pink-200 disabled:opacity-60">Aplicar</button>
+    </form>
+    <div id="couponApplied" class="hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200">
+      <span class="flex items-center gap-1.5 text-sm font-bold text-emerald-800"><span aria-hidden="true">🏷️</span><span id="couponAppliedText"></span></span>
+      <button id="couponRemove" type="button" class="text-xs font-bold text-slate-600 underline">Quitar</button>
+    </div>
+    <p id="couponMsg" class="hidden text-xs font-semibold" role="status"></p>
     <div>
+      <div id="cartDiscountRows" class="hidden space-y-0.5 mb-1 text-sm">
+        <div class="flex items-baseline justify-between text-slate-600"><span>Subtotal</span><span id="cartGross"></span></div>
+        <div class="flex items-baseline justify-between font-semibold text-emerald-700"><span id="cartDiscountLabel"></span><span id="cartDiscount"></span></div>
+      </div>
       <div class="flex items-baseline justify-between">
         <span class="text-sm font-semibold text-slate-700">Total estimado</span>
         <span id="cartTotal" class="font-headline-sm text-2xl font-bold text-slate-900"></span>

@@ -109,6 +109,10 @@
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
       <span class="text-sm tracking-wide">Estadísticas</span>
     </button>
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="cupones">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sell</span>
+      <span class="text-sm tracking-wide">Cupones</span>
+    </button>
     <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="sucursales">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">storefront</span>
       <span class="text-sm tracking-wide">Sucursales &amp; Horarios</span>
@@ -552,6 +556,34 @@
         <ol class="space-y-2" id="statsLooked"></ol>
       </div>
     </div>
+  </section>
+
+  <!-- ===================== TAB: CUPONES ===================== -->
+  <section class="tab-section hidden" id="section-cupones" aria-labelledby="h-cupones">
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 id="h-cupones" class="font-headline-lg text-2xl md:text-3xl text-on-surface font-semibold">Cupones</h1>
+        <p class="text-sm text-on-surface-variant mt-1 max-w-2xl">Creá una palabra clave con un % de descuento. Los clientes la escriben en el carrito de la web y el descuento se aplica a todo el pedido. Cada pedido enviado con el cupón gasta un uso.</p>
+      </div>
+      <button type="button" id="couponsRefresh" class="self-start md:self-auto p-2 rounded-xl bg-surface-container-low text-on-surface-variant hover:text-primary" aria-label="Actualizar cupones" title="Actualizar"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">refresh</span></button>
+    </div>
+    <form id="couponCreate" class="p-5 mb-6 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-sm" novalidate>
+      <h2 class="font-headline-sm text-lg font-bold text-on-surface mb-3">Nuevo cupón</h2>
+      <div class="grid gap-3 sm:grid-cols-3">
+        <label class="text-xs uppercase tracking-wider font-bold text-on-surface-variant">Palabra clave
+          <input id="couponCode" type="text" required minlength="3" maxlength="20" autocomplete="off" placeholder="Ej. VERANO20" class="mt-1 w-full px-3.5 py-2.5 bg-surface-container-low rounded-xl text-sm font-bold tracking-wider border-none focus:ring-2 focus:ring-primary normal-case">
+        </label>
+        <label class="text-xs uppercase tracking-wider font-bold text-on-surface-variant">Descuento (%)
+          <input id="couponPercent" type="number" required min="1" max="90" step="1" inputmode="numeric" placeholder="Ej. 10" class="mt-1 w-full px-3.5 py-2.5 bg-surface-container-low rounded-xl text-sm border-none focus:ring-2 focus:ring-primary">
+        </label>
+        <label class="text-xs uppercase tracking-wider font-bold text-on-surface-variant">Usos disponibles
+          <input id="couponUses" type="number" required min="1" max="100000" step="1" inputmode="numeric" placeholder="Ej. 50" class="mt-1 w-full px-3.5 py-2.5 bg-surface-container-low rounded-xl text-sm border-none focus:ring-2 focus:ring-primary">
+        </label>
+      </div>
+      <p id="couponCreateError" class="hidden mt-3 text-sm font-semibold text-error" role="alert"></p>
+      <button id="couponCreateBtn" type="submit" class="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-primary text-on-primary text-sm font-bold disabled:opacity-60"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Crear cupón</button>
+    </form>
+    <div id="couponsList" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
   </section>
 
   <!-- ===================== TAB: PERSONAL ===================== -->
