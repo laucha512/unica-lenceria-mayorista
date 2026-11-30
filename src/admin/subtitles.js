@@ -331,7 +331,151 @@ function startPreview() {
 const MIME = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
 
 /** Reproduce el video de punta a punta dibujando cada cuadro con subtítulos y lo graba (tarda lo que dura el video). */
+/**
+ * Graba el video subtitulado como un MP4 "completo" (H.264 + AAC con la duración bien puesta).
+ * Lo grabado con MediaRecorder sale "por partes" y algunas apps (Instagram en Android) solo leen
+ * el primer pedazo. Si el navegador no puede, se usa la grabación de siempre.
+ */
 async function exportVideo(onProgress, media) {
+  try {
+    const file = await exportVideoMp4(onProgress, media);
+    if (file) return file;
+  } catch (err) {
+    console.warn('No se pudo armar el MP4 completo; se graba de la forma anterior.', err);
+    throw new Error('No se pudo grabar el video. Tocá de nuevo para reintentar.');
+  }
+  return exportVideoLive(onProgress, media);
+}
+
+async function supported(list, Encoder) {
+  for (const config of list) {
+    try {
+      if ((await Encoder.isConfigSupported(config)).supported) return config;
+    } catch {
+      /* sigue con la próxima */
+    }
+  }
+  return null;
+}
+
+async function exportVideoMp4(onProgress, media) {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+  const { video, ac, ready } = media;
+  await ready;
+  await whenReady(video);
+  const [W, H] = outSize();
+  const rate = ac.sampleRate;
+  const videoConfig = await supported(
+    ['avc1.640028', 'avc1.4d0028', 'avc1.640032', 'avc1.42002a'].map((codec) => ({ codec, width: W, height: H, bitrate: 8_000_000, framerate: 30, avc: { format: 'avc' } })),
+    VideoEncoder
+  );
+  const audioConfig = await supported([{ codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: 2, bitrate: 160_000 }], AudioEncoder);
+  if (!videoConfig || !audioConfig) return null; // se graba de la forma anterior (antes de tocar el video)
+
+  const { Muxer, ArrayBufferTarget } = await import('mp4-muxer');
+  const muxer = new Muxer({
+    target: new ArrayBufferTarget(),
+    video: { codec: 'avc', width: W, height: H, frameRate: 30 },
+    audio: { codec: 'aac', sampleRate: rate, numberOfChannels: 2 },
+    fastStart: 'in-memory',
+    firstTimestampBehavior: 'offset',
+  });
+  let failure = null;
+  const venc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => (failure = e) });
+  venc.configure(videoConfig);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const draw = makeFrameDrawer(ctx, W, H);
+
+  // El sonido se junta mientras se reproduce el video (en estéreo) y se codifica al final
+  await ac.resume();
+  const source = ac.createMediaElementSource(video);
+  const proc = ac.createScriptProcessor(4096, 2, 2);
+  const mute = ac.createGain();
+  mute.gain.value = 0;
+  const left = [];
+  const right = [];
+  proc.onaudioprocess = (e) => {
+    if (video.paused) return;
+    const b = e.inputBuffer;
+    left.push(new Float32Array(b.getChannelData(0)));
+    right.push(new Float32Array(b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)));
+  };
+  source.connect(proc);
+  proc.connect(mute).connect(ac.destination);
+
+  let last = -1;
+  let n = 0;
+  const addFrame = (time) => {
+    const ts = Math.round(time * 1e6);
+    if (ts <= last || failure) return;
+    last = ts;
+    draw(video);
+    const frame = new VideoFrame(canvas, { timestamp: ts });
+    venc.encode(frame, { keyFrame: n++ % 60 === 0 });
+    frame.close();
+  };
+  // Volver al principio y esperar a que termine de ubicarse (si no, se queda esperando)
+  if (video.currentTime !== 0) {
+    const seeked = new Promise((r) => video.addEventListener('seeked', r, { once: true }));
+    video.currentTime = 0;
+    await Promise.race([seeked, new Promise((r) => setTimeout(r, 3000))]);
+  }
+  addFrame(0);
+  await video.play();
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    const tick = (_, meta) => {
+      addFrame(meta?.mediaTime ?? video.currentTime);
+      onProgress(Math.min(1, video.currentTime / st.duration));
+      if (video.ended) return finish();
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(tick);
+      else requestAnimationFrame(() => tick());
+    };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(tick);
+    else requestAnimationFrame(() => tick());
+    video.onended = () => setTimeout(finish, 200);
+  });
+  source.disconnect();
+  proc.disconnect();
+  await venc.flush();
+  venc.close();
+  if (failure) throw failure;
+
+  const total = left.reduce((s, x) => s + x.length, 0);
+  if (total) {
+    const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => (failure = e) });
+    aenc.configure(audioConfig);
+    let pos = 0;
+    for (let i = 0; i < left.length; i++) {
+      const len = left[i].length;
+      const data = new Float32Array(len * 2);
+      data.set(left[i], 0);
+      data.set(right[i], len);
+      const chunk = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: len, numberOfChannels: 2, timestamp: Math.round((pos / rate) * 1e6), data });
+      aenc.encode(chunk);
+      chunk.close();
+      pos += len;
+    }
+    await aenc.flush();
+    aenc.close();
+  }
+  ac.close();
+  if (failure) throw failure;
+  muxer.finalize();
+  onProgress(1);
+  return new File([muxer.target.buffer], 'video-subtitulado.mp4', { type: 'video/mp4' });
+}
+
+async function exportVideoLive(onProgress, media) {
   const mime = window.MediaRecorder && MIME.find((m) => MediaRecorder.isTypeSupported(m));
   if (!mime) throw new Error('Este navegador no puede grabar video. Probá desde Chrome o desde el celular.');
   const { video, ac, ready } = media;
@@ -579,3 +723,4 @@ export function initSubtitles(deps) {
     if (a === 'copy') copyText(st.groups.map((g) => g.words.map((w) => w.text).join(' ')).join(' ')).then((ok) => d.showToast(ok ? 'Texto copiado.' : 'No se pudo copiar.', ok ? 'ok' : 'error'));
   });
 }
+
