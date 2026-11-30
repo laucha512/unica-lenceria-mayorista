@@ -831,8 +831,116 @@ export async function previewMusic(music, duration, sfx = []) {
 const MIME_AUDIO = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 const MIME_MUTE = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 
-/** Graba el reel en tiempo real (dura lo mismo que el video), con música y efectos. Prefiere MP4. */
+/**
+ * Arma el reel como un MP4 "completo" (H.264 + AAC, con la duración bien puesta), cuadro por cuadro.
+ * Lo que graba el navegador en vivo sale "por partes" y algunas apps (Instagram en Android) solo
+ * leen el primer pedazo: por eso se importaba de 3 segundos. Si el celu no puede, se graba en vivo.
+ */
 export async function recordReel(reel, onProgress = () => {}, music = { kind: 'ninguna' }) {
+  try {
+    const file = await encodeReel(reel, onProgress, music);
+    if (file) return file;
+  } catch (err) {
+    console.warn('No se pudo armar el MP4 cuadro por cuadro; se graba en vivo.', err);
+  }
+  return recordReelLive(reel, onProgress, music);
+}
+
+const FPS = 30;
+const VW = 720;
+const VH = 1280;
+const RATE = 48000;
+
+async function pickConfig(list, Encoder) {
+  for (const config of list) {
+    try {
+      if ((await Encoder.isConfigSupported(config)).supported) return config;
+    } catch {
+      /* sigue con la próxima */
+    }
+  }
+  return null;
+}
+
+async function encodeReel(reel, onProgress, music) {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+  const withAudio = music && music.kind !== 'ninguna';
+  const videoConfig = await pickConfig(
+    ['avc1.640028', 'avc1.4d0028', 'avc1.42002a', 'avc1.42001f'].map((codec) => ({ codec, width: VW, height: VH, bitrate: 6_000_000, framerate: FPS, avc: { format: 'avc' } })),
+    VideoEncoder
+  );
+  if (!videoConfig) return null;
+  let audioConfig = null;
+  if (withAudio) {
+    if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined' || typeof OfflineAudioContext === 'undefined') return null;
+    audioConfig = await pickConfig([{ codec: 'mp4a.40.2', sampleRate: RATE, numberOfChannels: 2, bitrate: 128_000 }], AudioEncoder);
+    if (!audioConfig) return null; // sin AAC Instagram no lo toma: mejor grabar en vivo
+  }
+  const { Muxer, ArrayBufferTarget } = await import('mp4-muxer');
+  const muxer = new Muxer({
+    target: new ArrayBufferTarget(),
+    video: { codec: 'avc', width: VW, height: VH, frameRate: FPS },
+    ...(audioConfig ? { audio: { codec: 'aac', sampleRate: RATE, numberOfChannels: 2 } } : {}),
+    fastStart: 'in-memory',
+    firstTimestampBehavior: 'offset',
+  });
+  let failure = null;
+  const venc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => (failure = e) });
+  venc.configure(videoConfig);
+
+  // Audio: se arma entero de una (música + efectos), sin esperar en tiempo real
+  if (audioConfig) {
+    const length = Math.ceil((reel.duration + 0.1) * RATE);
+    const off = new OfflineAudioContext(2, length, RATE);
+    await startAudio(off, off.destination, music, reel.duration, reel.sfx);
+    const buf = await off.startRendering();
+    const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => (failure = e) });
+    aenc.configure(audioConfig);
+    const L = buf.getChannelData(0);
+    const R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
+    const STEP = 4800;
+    for (let i = 0; i < buf.length; i += STEP) {
+      const n = Math.min(STEP, buf.length - i);
+      const data = new Float32Array(n * 2);
+      data.set(L.subarray(i, i + n), 0);
+      data.set(R.subarray(i, i + n), n);
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((i / RATE) * 1e6), data });
+      aenc.encode(ad);
+      ad.close();
+    }
+    await aenc.flush();
+    aenc.close();
+  }
+
+  // Video: cuadro por cuadro
+  const c = document.createElement('canvas');
+  c.width = VW;
+  c.height = VH;
+  const ctx = c.getContext('2d');
+  const total = Math.ceil(reel.duration * FPS);
+  for (let i = 0; i <= total; i++) {
+    if (failure) throw failure;
+    ctx.setTransform(VW / W, 0, 0, VW / W, 0, 0);
+    reel.draw(ctx, Math.min(i / FPS, reel.duration));
+    const frame = new VideoFrame(c, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+    venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
+    frame.close();
+    while (venc.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5));
+    if (i % 10 === 0) {
+      onProgress(i / total);
+      await new Promise((r) => setTimeout(r, 0)); // deja respirar a la pantalla
+    }
+  }
+  await venc.flush();
+  venc.close();
+  if (failure) throw failure;
+  muxer.finalize();
+  onProgress(1);
+  return new File([muxer.target.buffer], 'unica-reel.mp4', { type: 'video/mp4' });
+}
+
+/** Graba el reel en tiempo real (dura lo mismo que el video), con música y efectos. Prefiere MP4. */
+async function recordReelLive(reel, onProgress = () => {}, music = { kind: 'ninguna' }) {
   const withAudio = music && music.kind !== 'ninguna';
   const list = withAudio ? MIME_AUDIO : MIME_MUTE;
   const mime = window.MediaRecorder && list.find((m) => MediaRecorder.isTypeSupported(m));
