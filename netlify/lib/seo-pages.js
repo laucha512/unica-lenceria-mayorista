@@ -367,6 +367,22 @@ ${n ? `<div class="boxes">${cards}</div>` : '<p>Por el momento no hay sucursales
   });
 }
 
+/** Cambios y devoluciones (la pide Google Merchant Center): se coordinan por WhatsApp. */
+export function returnsPage() {
+  const wa = whatsappLink('Hola Única Mayorista, quiero consultar por un cambio o devolución');
+  return layout({
+    path: '/devoluciones',
+    title: 'Cambios y Devoluciones | ÚNICA Lencería Mayorista',
+    description: 'Cambios y devoluciones en ÚNICA Lencería Mayorista: se coordinan por WhatsApp. Te indicamos cómo seguir según tu caso.',
+    schema: [crumbsSchema([['Inicio', '/'], ['Cambios y devoluciones', '/devoluciones']])],
+    body: `${crumbs([['Inicio', '/'], ['Cambios y devoluciones', '/devoluciones']])}
+<h1>Cambios y devoluciones</h1>
+<p class="lead">Los cambios y devoluciones se coordinan por WhatsApp. Escribinos con tu código de pedido y te indicamos cómo seguir según tu caso.</p>
+<p><a class="btn" href="${esc(wa)}" rel="noopener noreferrer">Consultar por WhatsApp ${esc(whatsappDisplay())}</a></p>
+<p>También podés acercarte a cualquiera de nuestros locales de Rosario: <a href="/sucursales">ver sucursales y horarios</a>.</p>`,
+  });
+}
+
 export function howToBuyPage() {
   const faq = [
     ['¿Hay compra mínima?', 'No. Podés hacer tu pedido por cualquier monto y combinar marcas y líneas en una sola compra.'],
@@ -412,6 +428,7 @@ export function sitemapXml({ articles, brands, groups = [] }) {
     entry('/catalogo', newest(articles)),
     entry('/sucursales'),
     entry('/como-comprar'),
+    entry('/devoluciones'),
     ...groups.map((g) => entry(g.path, newest(g.articles))),
     ...brands.map((b) => entry(`/marca/${b.slug}`, newest(b.articles))),
     ...articles.map((a) => entry(`/producto/${a.id}`, a.updatedAt || a.createdAt)),

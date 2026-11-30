@@ -2,7 +2,7 @@
 import { setContact } from '../../src/config.js';
 import { normalizeName, slugify } from '../../src/shared/tree.js';
 import { handle } from '../lib/http.js';
-import { brandPage, branchesPage, catalogPage, categoryPage, googleFeed, howToBuyPage, notFoundPage, productPage, sitemapXml } from '../lib/seo-pages.js';
+import { brandPage, branchesPage, catalogPage, categoryPage, googleFeed, howToBuyPage, returnsPage, notFoundPage, productPage, sitemapXml } from '../lib/seo-pages.js';
 import { readCollection, readContact } from '../lib/store.js';
 
 const SECURITY_HEADERS = {
@@ -71,6 +71,7 @@ export default handle(async (req) => {
   const notFound = () => respond(notFoundPage(path), { status: 404 });
 
   if (path === '/como-comprar') return respond(howToBuyPage());
+  if (path === '/devoluciones') return respond(returnsPage());
 
   if (path === '/sucursales') {
     const branches = (await readCollection('branches')).filter((b) => b.active);
@@ -102,5 +103,5 @@ export default handle(async (req) => {
 });
 
 export const config = {
-  path: ['/catalogo', '/sucursales', '/como-comprar', '/sitemap.xml', '/feed/google.xml', '/marca/:slug', '/categoria/:cat', '/categoria/:cat/:sub', '/producto/:id'],
+  path: ['/catalogo', '/sucursales', '/como-comprar', '/devoluciones', '/sitemap.xml', '/feed/google.xml', '/marca/:slug', '/categoria/:cat', '/categoria/:cat/:sub', '/producto/:id'],
 };
