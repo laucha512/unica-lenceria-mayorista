@@ -39,6 +39,55 @@ function autoSummary(a, brandName) {
   if (colors.length) bits.push(`Colores: ${colors.join(', ')}`);
   return `${bits.join('. ')}.`;
 }
+/** Foto en JPG de 1200 px: WhatsApp y Google la muestran siempre (con WebP a veces no). */
+const jpgImage = (src) => (/^\/(api\/images\?|img\/)/.test(String(src || '')) ? `${imageUrl(src, 1200)}&fm=jpg` : src);
+
+/**
+ * Listado de productos para Google Merchant Center (fichas gratuitas en la pestaña Shopping).
+ * Se carga en Merchant Center como "feed programado" con la dirección /feed/google.xml.
+ */
+export function googleFeed({ articles, brandOf, groups = [] }) {
+  const catOf = (a) => groups.find((g) => !g.sub && g.articles.includes(a))?.cat;
+  const tag = (k, v) => (v === undefined || v === null || v === '' ? '' : `<g:${k}>${esc(String(v))}</g:${k}>`);
+  const items = articles
+    .filter((a) => a.images?.length && salePrice(a) > 0)
+    .map((a) => {
+      const brand = brandOf(a).name;
+      const cat = (catOf(a)?.name || '').toLowerCase();
+      const kids = /ni[ñn]/.test(cat);
+      const gender = /hombre/.test(cat) ? 'male' : /mujer/.test(cat) ? 'female' : 'unisex';
+      const sizes = availableSizes(a);
+      const colors = availableColors(a);
+      return `<item>${[
+        tag('id', a.code ? `${a.code}-${a.id.slice(-6)}` : a.id),
+        `<title>${esc(clip(`${niceTitle(a.title)} ${brand} por mayor`, 150))}</title>`,
+        `<description>${esc(clip(a.description || autoSummary(a, brand), 4900))}</description>`,
+        `<link>${esc(abs(`/producto/${a.id}`))}</link>`,
+        tag('image_link', abs(jpgImage(a.images[0]))),
+        ...a.images.slice(1, 10).map((src) => tag('additional_image_link', abs(jpgImage(src)))),
+        tag('availability', 'in_stock'),
+        // En oferta: precio normal + precio de oferta (Google muestra el tachado)
+        tag('price', `${(hasOffer(a) ? regularPrice(a) : salePrice(a)).toFixed(2)} ARS`),
+        hasOffer(a) ? tag('sale_price', `${salePrice(a).toFixed(2)} ARS`) : '',
+        tag('brand', brand),
+        tag('condition', 'new'),
+        tag('identifier_exists', 'no'),
+        tag('google_product_category', '213'), // Indumentaria > Ropa interior y medias
+        tag('product_type', [catOf(a)?.name, brand].filter(Boolean).join(' > ')),
+        tag('gender', gender),
+        tag('age_group', kids ? 'kids' : 'adult'),
+        tag('color', colors.slice(0, 3).join('/')),
+        tag('size', sizes.length === 1 ? sizes[0] : ''),
+        tag('is_bundle', /pack/i.test(`${a.presentation} ${a.title}`) ? 'yes' : ''),
+      ].join('')}</item>`;
+    });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>
+<title>ÚNICA Lencería Mayorista</title><link>${esc(abs('/'))}</link><description>Lencería y ropa interior por mayor en Rosario</description>
+${items.join('\n')}
+</channel></rss>`;
+}
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const directionsUrl = (b) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.mapQuery || `${b.name}, Rosario, Santa Fe`)}`;
 
@@ -111,7 +160,7 @@ function layout({ path, title, description, body, image = '/og-image.jpg', ogTyp
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(clip(description))}">
 <meta property="og:url" content="${esc(abs(path))}">
-<meta property="og:image" content="${esc(abs(image))}">
+<meta property="og:image" content="${esc(abs(jpgImage(image)))}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png">

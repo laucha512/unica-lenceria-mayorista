@@ -2,7 +2,7 @@
 import { setContact } from '../../src/config.js';
 import { normalizeName, slugify } from '../../src/shared/tree.js';
 import { handle } from '../lib/http.js';
-import { brandPage, branchesPage, catalogPage, categoryPage, howToBuyPage, notFoundPage, productPage, sitemapXml } from '../lib/seo-pages.js';
+import { brandPage, branchesPage, catalogPage, categoryPage, googleFeed, howToBuyPage, notFoundPage, productPage, sitemapXml } from '../lib/seo-pages.js';
 import { readCollection, readContact } from '../lib/store.js';
 
 const SECURITY_HEADERS = {
@@ -81,6 +81,7 @@ export default handle(async (req) => {
 
   if (path === '/sitemap.xml') return respond(sitemapXml(catalog), { type: 'application/xml; charset=utf-8' });
   if (path === '/catalogo') return respond(catalogPage(catalog));
+  if (path === '/feed/google.xml') return respond(googleFeed(catalog), { type: 'application/xml; charset=utf-8' });
 
   if (section === 'marca' && param) {
     const brand = catalog.brands.find((b) => b.slug === param);
@@ -101,5 +102,5 @@ export default handle(async (req) => {
 });
 
 export const config = {
-  path: ['/catalogo', '/sucursales', '/como-comprar', '/sitemap.xml', '/marca/:slug', '/categoria/:cat', '/categoria/:cat/:sub', '/producto/:id'],
+  path: ['/catalogo', '/sucursales', '/como-comprar', '/sitemap.xml', '/feed/google.xml', '/marca/:slug', '/categoria/:cat', '/categoria/:cat/:sub', '/producto/:id'],
 };
