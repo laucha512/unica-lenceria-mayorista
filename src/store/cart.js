@@ -234,6 +234,7 @@ function render() {
   $('#couponApplied').classList.toggle('hidden', !c);
   $('#couponForm').classList.toggle('hidden', !!c);
   $('#cartDiscountRows').classList.toggle('hidden', !discount);
+  if (!c) $('#couponNote').classList.add('hidden');
   if (c) {
     $('#couponAppliedText').textContent = `Cupón ${c.code}: ${c.percent}% de descuento${c.categories?.length ? ` en ${c.categories.join(', ')}` : ''}`;
     const note = $('#couponNote');
@@ -409,6 +410,8 @@ export function initCart({ onUpdate } = {}) {
   $('#cartSend').addEventListener('click', async (e) => {
     e.preventDefault();
     if (!lines().length || sending) return;
+    for (const [k, sel] of Object.entries(fields)) state.info[k] = $(sel).value;
+    save();
     if (!normalizeWhatsapp(state.info.phone)) {
       showSendError('Escribí tu WhatsApp con código de área, sin 0 ni 15 (ej. 341 555-1234). Lo usamos para reconocer tu pedido y avisarte.');
       $('#cartPhone').focus();
@@ -492,7 +495,8 @@ export function initCart({ onUpdate } = {}) {
       $('#couponInput').value = '';
       save();
       render();
-      couponMsg(`¡Listo! Se aplicó ${data.percent}% de descuento${data.categories?.length ? ` en ${data.categories.join(', ')}` : ''}.`, true);
+      if (totals().discount) couponMsg(`¡Listo! Se aplicó ${data.percent}% de descuento${data.categories?.length ? ` en ${data.categories.join(', ')}` : ''}.`, true);
+      else couponMsg('');
     } catch {
       couponMsg('No se pudo revisar el cupón. Probá de nuevo.');
     } finally {
