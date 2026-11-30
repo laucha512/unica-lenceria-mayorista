@@ -176,6 +176,7 @@ function newArrivalCard(a) {
       ${a.code ? `<span>Art. ${esc(a.code)}</span>` : ''}
     </div>
     <h3 class="font-headline-sm ${cardTitleSize(a.title)} font-bold text-slate-900 leading-snug">${titleLink(a)}</h3>
+    ${a.description ? `<p class="mt-1 text-xs text-slate-500 leading-snug line-clamp-3">${esc(a.description)}</p>` : ""}
     <dl class="mt-3 space-y-1.5 text-xs text-slate-600 bg-[#fdf2f8] p-2.5 rounded-xl border border-pink-100">
       <div class="flex justify-between gap-3"><dt class="font-bold text-slate-800 shrink-0">Curva de Talles:</dt> <dd class="text-right">${esc(formatSizes(availableSizes(a)))}</dd></div>
       <div class="flex justify-between gap-3"><dt class="font-bold text-slate-800 shrink-0">Colores Surtidos:</dt> <dd class="text-right">${esc(a.colors.join(', ') || 'Consultar')}</dd></div>
@@ -210,6 +211,7 @@ function catalogCard(a) {
       ${tag}
     </div>
     <h4 class="font-headline-sm ${cardTitleSize(a.title)} font-bold text-slate-900 leading-tight">${titleLink(a)}</h4>
+    ${a.description ? `<p class="mt-1 text-xs text-slate-500 leading-snug line-clamp-3">${esc(a.description)}</p>` : ""}
     <dl class="mt-3 p-3 bg-white rounded-xl border border-pink-100 text-xs text-slate-600 space-y-1">
       <div class="flex justify-between gap-3"><dt class="font-bold text-slate-800 shrink-0">Curva de Talles:</dt> <dd class="text-right">${esc(formatSizes(availableSizes(a)))}</dd></div>
       <div class="flex justify-between gap-3"><dt class="font-bold text-slate-800 shrink-0">Colores Disponibles:</dt> <dd class="text-right">${esc(a.colors.join(', ') || 'Consultar')}</dd></div>

@@ -12,6 +12,7 @@ import { initCoupons, loadCoupons } from './coupons.js';
 import { initSubtitles, renderSubtitles } from './subtitles.js';
 import { initCategories, renderCategories, subcategoryOptions, subcategoryPath } from './categories.js';
 import { subIdsOf, inSubs } from '../shared/tree.js';
+import { looksMessy, splitProductText } from '../shared/text.js';
 
 /* Artículo en varias categorías (ej. unisex): se oculta el desplegable y se tildan todas las que correspondan.
    La primera tildada queda como principal (la que se muestra en la ficha). */
@@ -2248,6 +2249,7 @@ function openArticleModal(article = null) {
   $('#articleModalTitle').textContent = article ? 'Editar Publicación Mayorista' : 'Nueva Publicación de Producto Mayorista';
   $('#articleSubmit span:last-child').textContent = article ? 'Guardar Cambios' : 'Guardar & Publicar';
   showFormError($('#articleFormError'), '');
+  $('#artTidy').classList.add('hidden');
   $('#articleForm').reset();
   $('#artNewBrand').value = '';
   fillBrandSelect(article?.brand);
@@ -2287,6 +2289,36 @@ function openArticleModal(article = null) {
 }
 
 $('#newArticleBtn').addEventListener('click', () => openArticleModal());
+
+/* Asistente: al pegar todo el texto del proveedor en el título, propone título corto + descripción. */
+let tidySuggestion = null;
+let tidyDismissed = ""; // si dijo "Dejarlo como está", no se vuelve a ofrecer para ese texto
+function suggestTidy() {
+  const text = $('#artTitle').value;
+  tidySuggestion = looksMessy(text) && text !== tidyDismissed ? splitProductText(text) : null;
+  const show = !!tidySuggestion?.title && tidySuggestion.title !== text.trim();
+  $('#artTidy').classList.toggle('hidden', !show);
+  if (!show) return;
+  $('#artTidyTitle').textContent = tidySuggestion.title;
+  $('#artTidyDesc').textContent = tidySuggestion.description || '(nada para la descripción)';
+}
+$('#artTitle').addEventListener('paste', () => setTimeout(suggestTidy, 0));
+$('#artTitle').addEventListener('blur', suggestTidy);
+$('#artTidyOk').addEventListener('click', () => {
+  if (!tidySuggestion) return;
+  $('#artTitle').value = tidySuggestion.title;
+  const desc = $('#artDescription');
+  const current = desc.value.trim();
+  if (tidySuggestion.description && !current.includes(tidySuggestion.description)) desc.value = [tidySuggestion.description, current].filter(Boolean).join(' ');
+  $('#artTidy').classList.add('hidden');
+  desc.dispatchEvent(new Event('input', { bubbles: true }));
+  $('#artTitle').dispatchEvent(new Event('input', { bubbles: true }));
+  $('#artTitle').focus();
+});
+$('#artTidyNo').addEventListener('click', () => {
+  tidyDismissed = $('#artTitle').value;
+  $('#artTidy').classList.add('hidden');
+});
 
 async function ensureBrand(name) {
   if (state.brands.some((b) => b.name.toLowerCase() === name.toLowerCase())) {
