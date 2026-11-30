@@ -12,7 +12,7 @@ import { initCoupons, loadCoupons } from './coupons.js';
 import { initSubtitles, renderSubtitles } from './subtitles.js';
 import { initCategories, renderCategories, subcategoryOptions, subcategoryPath } from './categories.js';
 import { subIdsOf, inSubs } from '../shared/tree.js';
-import { looksMessy, splitProductText } from '../shared/text.js';
+import { looksLikeListing, looksMessy, parseListing, splitProductText } from '../shared/text.js';
 
 /* Artículo en varias categorías (ej. unisex): se oculta el desplegable y se tildan todas las que correspondan.
    La primera tildada queda como principal (la que se muestra en la ficha). */
@@ -1276,25 +1276,57 @@ function pushStatus(msg) {
   $('#pushStatus').classList.toggle('hidden', !msg);
 }
 
+// Navegadores dentro de otras apps (Instagram, Facebook, WhatsApp...): ahí no hay avisos.
+const inAppBrowser = () => /FBAN|FBAV|Instagram|Line\/|WhatsApp|; wv\)/i.test(navigator.userAgent);
+
+/** Por qué no se pueden activar los avisos en este navegador ('' = sí se puede). */
+function pushBlocker() {
+  if (inAppBrowser()) return 'Estás dentro de otra app (WhatsApp, Instagram…). Abrí el admin en Chrome o Safari para activar los avisos.';
+  if (isIOS && !isStandalone()) return 'En iPhone: tocá Compartir → “Agregar a inicio” y abrí el admin desde ese ícono. Desde ahí se activan los avisos.';
+  if (!pushSupported()) return 'Este navegador no permite avisos. Probá desde Chrome (Android o compu) o desde el ícono del admin en el iPhone.';
+  return '';
+}
+
 async function updatePushUI() {
   const btn = $('#pushBtn');
-  if (isIOS && !isStandalone()) {
-    $('#installHint').textContent = 'En iPhone: tocá Compartir y después “Agregar a inicio”. Desde esa app vas a poder activar los avisos de pedidos.';
-    $('#installHint').classList.remove('hidden');
-  }
-  if (!pushSupported() || !app.reg || !state.token) return btn.classList.add('hidden');
+  if (!state.token) return btn.classList.add('hidden');
   btn.classList.remove('hidden');
-  const sub = await app.reg.pushManager.getSubscription();
+  const label = btn.querySelector('span:last-child');
+  const blocker = pushBlocker();
+  if (blocker || !app.reg) {
+    btn.dataset.on = 'false';
+    label.textContent = 'Activar avisos de pedidos';
+    btn.querySelector('.material-symbols-outlined').classList.remove('icon-fill');
+    return pushStatus(blocker);
+  }
+  const sub = await app.reg.pushManager.getSubscription().catch(() => null);
   const on = !!sub && Notification.permission === 'granted';
   btn.dataset.on = String(on);
-  btn.querySelector('span:last-child').textContent = on ? 'Avisos de pedidos: activados' : 'Activar avisos de pedidos';
+  label.textContent = on ? 'Avisos de pedidos: activados' : 'Activar avisos de pedidos';
   btn.querySelector('.material-symbols-outlined').classList.toggle('icon-fill', on);
-  if (Notification.permission === 'denied') pushStatus('Los avisos están bloqueados en este navegador: habilitalos en la configuración del sitio.');
-  else pushStatus(on ? 'Te avisamos acá de cada pedido nuevo. Tocá para desactivarlos.' : '');
+  if (Notification.permission === 'denied') {
+    pushStatus(
+      isIOS
+        ? 'Los avisos están bloqueados: en el iPhone andá a Ajustes → Notificaciones → Única Admin y activalos.'
+        : 'Los avisos están bloqueados: tocá el candado (o los 3 puntitos → Información del sitio) → Notificaciones → Permitir, y volvé a tocar el botón.'
+    );
+  } else pushStatus(on ? 'Te avisamos acá de cada pedido nuevo. Tocá para desactivarlos.' : '');
+  // Si este celular tiene los avisos prendidos, se vuelve a anotar en el servidor (por si se perdió).
+  if (on && !app.pushSynced) {
+    app.pushSynced = true;
+    call('push', { method: 'POST', body: { subscription: sub.toJSON(), device: deviceName() } }).catch(() => {});
+  }
 }
 
 $('#pushBtn').addEventListener('click', async () => {
   const btn = $('#pushBtn');
+  const blocker = pushBlocker();
+  if (blocker || !app.reg) {
+    pushStatus(blocker || 'El admin todavía se está preparando: esperá unos segundos y volvé a tocar.');
+    return;
+  }
+  // El permiso se pide YA, en el mismo toque: el iPhone lo exige (si se espera algo antes, no pregunta).
+  const asking = btn.dataset.on === 'true' ? null : Notification.requestPermission();
   btn.disabled = true;
   try {
     const current = await app.reg.pushManager.getSubscription();
@@ -1305,21 +1337,38 @@ $('#pushBtn').addEventListener('click', async () => {
       showToast('Avisos desactivados en este dispositivo.');
       return;
     }
-    const permission = await Notification.requestPermission();
+    const permission = await asking;
     if (permission !== 'granted') {
-      pushStatus('No se activaron: hay que permitir las notificaciones cuando el navegador lo pregunta.');
+      pushStatus(permission === 'denied' ? 'Los avisos quedaron bloqueados. Mirá abajo cómo habilitarlos.' : 'No se activaron: hay que tocar “Permitir” cuando el celular lo pregunta.');
       return;
     }
+    pushStatus('Activando…');
     const { publicKey } = await call('push');
-    const sub = current || (await app.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) }));
+    const key = urlBase64ToUint8Array(publicKey);
+    let sub = current;
+    // Si la suscripción vieja es de otras claves, se rehace
+    if (sub && sub.options?.applicationServerKey && new Uint8Array(sub.options.applicationServerKey).join() !== key.join()) {
+      await sub.unsubscribe().catch(() => {});
+      sub = null;
+    }
+    sub = sub || (await app.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
     await call('push', { method: 'POST', body: { subscription: sub.toJSON(), device: deviceName() } });
+    app.pushSynced = true;
     const { sent } = await call('push', { method: 'POST', body: { test: true, endpoint: sub.endpoint } });
     showToast(sent ? 'Avisos activados: te mandamos uno de prueba.' : 'Avisos activados.');
+    pushStatus(
+      sent
+        ? 'Listo. Si no te llegó el de prueba en unos segundos, revisá en Ajustes del celular que Chrome (o Única Admin) tenga permitidas las notificaciones.'
+        : 'Activados, pero el aviso de prueba no salió. Tocá de nuevo el botón en un rato.'
+    );
   } catch (err) {
-    if (err.status !== 401) pushStatus(`No se pudieron activar los avisos: ${err.message}`);
+    if (err.status !== 401) pushStatus(`No se pudieron activar los avisos: ${err.message || err.name}. Probá de nuevo.`);
   } finally {
     btn.disabled = false;
-    updatePushUI();
+    const msg = $('#pushStatus').textContent;
+    await updatePushUI();
+    // Se deja a la vista el mensaje del intento (updatePushUI lo pisaría)
+    if (msg && !$('#pushStatus').textContent.startsWith('Los avisos están bloqueados')) pushStatus(msg);
   }
 });
 
@@ -2292,28 +2341,88 @@ $('#newArticleBtn').addEventListener('click', () => openArticleModal());
 
 /* Asistente: al pegar todo el texto del proveedor en el título, propone título corto + descripción. */
 let tidySuggestion = null;
-let tidyDismissed = ""; // si dijo "Dejarlo como está", no se vuelve a ofrecer para ese texto
+let tidySource = ''; // el texto pegado tal cual (con renglones), aunque el campo lo muestre en una línea
+let tidyDismissed = ''; // si dijo "Dejarlo como está", no se vuelve a ofrecer para ese texto
+const flat = (t) => String(t).replace(/\s*\n\s*/g, ' ').trim();
 function suggestTidy() {
-  const text = $('#artTitle').value;
-  tidySuggestion = looksMessy(text) && text !== tidyDismissed ? splitProductText(text) : null;
-  const show = !!tidySuggestion?.title && tidySuggestion.title !== text.trim();
-  $('#artTidy').classList.toggle('hidden', !show);
-  if (!show) return;
-  $('#artTidyTitle').textContent = tidySuggestion.title;
-  $('#artTidyDesc').textContent = tidySuggestion.description || '(nada para la descripción)';
+  const shown = $('#artTitle').value;
+  const text = tidySource && flat(tidySource) === shown.trim() ? tidySource : shown;
+  if (text === tidyDismissed || !(looksLikeListing(text) || looksMessy(text))) {
+    tidySuggestion = null;
+    return $('#artTidy').classList.add('hidden');
+  }
+  tidySuggestion = looksLikeListing(text) ? parseListing(text, state.brands.map((b) => b.name)) : { ...splitProductText(text), simple: true };
+  if (!tidySuggestion.title || tidySuggestion.title === shown.trim()) return $('#artTidy').classList.add('hidden');
+  const t = tidySuggestion;
+  $('#artTidyTitle').textContent = t.title;
+  $('#artTidyDesc').textContent = t.description || '(nada para la descripción)';
+  const bySize = Object.keys(t.colorsBySize || {}).length > 0;
+  const more = [
+    t.code && ['Código', t.code],
+    t.brand && ['Marca', t.brand],
+    t.price && ['Precio', formatPrice(t.price)],
+    t.presentation && ['Presentación', t.presentation],
+    t.sizes?.length && ['Talles', t.sizes.join(', ')],
+    bySize
+      ? ['Colores por talle', Object.entries(t.colorsBySize).map(([k, v]) => k + ': ' + v.join(', ')).join(' · ')]
+      : t.colors?.length && ['Colores', t.colors.join(', ')],
+  ].filter(Boolean);
+  $('#artTidyMore').innerHTML = more.map(([k, v]) => '<li><span class="font-semibold">' + esc(k) + ':</span> ' + esc(v) + '</li>').join('');
+  $('#artTidy').classList.remove('hidden');
 }
-$('#artTitle').addEventListener('paste', () => setTimeout(suggestTidy, 0));
+$('#artTitle').addEventListener('paste', (e) => {
+  const raw = e.clipboardData?.getData('text') || '';
+  if (raw.includes('\n')) {
+    // El campo es de una línea: se guarda el texto con renglones para poder leer talles, colores y precio
+    e.preventDefault();
+    tidySource = raw;
+    $('#artTitle').value = flat(raw);
+  } else tidySource = '';
+  setTimeout(suggestTidy, 0);
+});
 $('#artTitle').addEventListener('blur', suggestTidy);
 $('#artTidyOk').addEventListener('click', () => {
-  if (!tidySuggestion) return;
-  $('#artTitle').value = tidySuggestion.title;
+  const t = tidySuggestion;
+  if (!t) return;
+  $('#artTitle').value = t.title;
   const desc = $('#artDescription');
   const current = desc.value.trim();
-  if (tidySuggestion.description && !current.includes(tidySuggestion.description)) desc.value = [tidySuggestion.description, current].filter(Boolean).join(' ');
+  if (t.description && !current.includes(t.description)) desc.value = [t.description, current].filter(Boolean).join(' ');
+  if (!t.simple) {
+    if (t.code) $('#artCode').value = t.code;
+    if (t.price) $('#artPricePack').value = t.price;
+    if (t.presentation) $('#artPresentation').value = t.presentation;
+    if (t.brand) {
+      const known = state.brands.find((b) => b.name.toLowerCase() === t.brand.toLowerCase());
+      if (known) fillBrandSelect(known.name);
+      else {
+        fillBrandSelect();
+        $('#artBrand').value = '__new__';
+        toggleNewBrandInput();
+        $('#artNewBrand').value = t.brand;
+      }
+    }
+    if (t.sizes.length) {
+      const all = [...new Set([...form.sizes.map((x) => x.value), ...t.sizes])];
+      form.sizes = all.map((v) => ({ value: v, on: t.sizes.includes(v) }));
+    }
+    if (t.colors.length) {
+      const all = [...new Set([...form.colors.map((x) => x.value), ...t.colors])];
+      const bySize = Object.keys(t.colorsBySize).length > 0;
+      form.colors = all.map((v) => ({ value: v, on: !bySize && t.colors.includes(v) }));
+      form.bySize = bySize;
+      form.sizeColors = new Map(Object.entries(t.colorsBySize).map(([k, v]) => [k, new Set(v)]));
+      $('#artColorsBySize').checked = bySize;
+    }
+    renderSizeChips();
+    renderColorChips();
+    renderColorsBySize();
+  }
   $('#artTidy').classList.add('hidden');
-  desc.dispatchEvent(new Event('input', { bubbles: true }));
-  $('#artTitle').dispatchEvent(new Event('input', { bubbles: true }));
+  tidySource = '';
+  for (const id of ['#artDescription', '#artTitle', '#artCode', '#artPricePack']) $(id).dispatchEvent(new Event('input', { bubbles: true }));
   $('#artTitle').focus();
+  showToast(t.simple ? 'Listo: título y descripción ordenados.' : 'Listo: completé la publicación. Revisá categoría, fotos y presentación antes de guardar.');
 });
 $('#artTidyNo').addEventListener('click', () => {
   tidyDismissed = $('#artTitle').value;
