@@ -2,7 +2,7 @@
 import { setContact } from '../../src/config.js';
 import { normalizeName, slugify } from '../../src/shared/tree.js';
 import { handle } from '../lib/http.js';
-import { brandPage, branchesPage, catalogPage, howToBuyPage, notFoundPage, productPage, sitemapXml } from '../lib/seo-pages.js';
+import { brandPage, branchesPage, catalogPage, categoryPage, howToBuyPage, notFoundPage, productPage, sitemapXml } from '../lib/seo-pages.js';
 import { readCollection, readContact } from '../lib/store.js';
 
 const SECURITY_HEADERS = {
@@ -25,7 +25,7 @@ const respond = (body, { status = 200, type = 'text/html; charset=utf-8' } = {})
 
 /** Artículos con stock, más nuevos primero, y sus marcas (con el nombre registrado en el admin). */
 async function loadCatalog() {
-  const [articles, registered] = await Promise.all([readCollection('articles'), readCollection('brands')]);
+  const [articles, registered, cats, subs] = await Promise.all([readCollection('articles'), readCollection('brands'), readCollection('categories'), readCollection('subcategories')]);
   const names = new Map(registered.map((b) => [normalizeName(b.name), b.name]));
   const brandOf = (a) => {
     const name = names.get(normalizeName(a.brand)) || a.brand;
@@ -42,7 +42,25 @@ async function loadCatalog() {
     entry.count += 1;
     entry.articles.push(a);
   }
-  return { all: articles, articles: inStock, brandOf, brands: [...brands.values()].sort((a, b) => a.name.localeCompare(b.name, 'es')) };
+  // Categorías y subcategorías con artículos (páginas tipo "Boxer por mayor")
+  const subIds = (a) => [a.subcategoryId, ...(a.extraSubcategoryIds || [])].filter(Boolean);
+  const groups = [];
+  for (const cat of cats.filter((c) => c.isActive !== false).sort((a, b) => a.order - b.order)) {
+    const children = subs.filter((s) => s.categoryId === cat.id && s.isActive !== false).sort((a, b) => a.order - b.order);
+    const ids = new Set(children.map((s) => s.id));
+    const catArticles = inStock.filter((a) => subIds(a).some((id) => ids.has(id)));
+    if (!catArticles.length) continue;
+    const entry = { cat, sub: null, path: `/categoria/${cat.slug}`, articles: catArticles, children: [] };
+    groups.push(entry);
+    for (const sub of children) {
+      const list = inStock.filter((a) => subIds(a).includes(sub.id));
+      if (!list.length) continue;
+      const child = { cat, sub, path: `/categoria/${cat.slug}/${sub.slug}`, articles: list };
+      entry.children.push(child);
+      groups.push(child);
+    }
+  }
+  return { all: articles, articles: inStock, brandOf, groups, brands: [...brands.values()].sort((a, b) => a.name.localeCompare(b.name, 'es')) };
 }
 
 export default handle(async (req) => {
@@ -69,6 +87,11 @@ export default handle(async (req) => {
     return brand ? respond(brandPage({ brand, articles: brand.articles })) : notFound();
   }
 
+  if (section === 'categoria' && param) {
+    const group = catalog.groups.find((g) => g.path === path);
+    return group ? respond(categoryPage(group)) : notFound();
+  }
+
   if (section === 'producto' && param) {
     const article = catalog.all.find((a) => a.id === param);
     return article ? respond(productPage({ article, brand: catalog.brandOf(article) })) : notFound();
@@ -78,5 +101,5 @@ export default handle(async (req) => {
 });
 
 export const config = {
-  path: ['/catalogo', '/sucursales', '/como-comprar', '/sitemap.xml', '/marca/:slug', '/producto/:id'],
+  path: ['/catalogo', '/sucursales', '/como-comprar', '/sitemap.xml', '/marca/:slug', '/categoria/:cat', '/categoria/:cat/:sub', '/producto/:id'],
 };

@@ -307,7 +307,9 @@ function matchesSearch(a) {
   const terms = normalizeName(state.search).split(/\s+/).filter(Boolean);
   if (!terms.length) return true;
   const hay = searchText(a);
-  return terms.every((t) => hay.includes(t));
+  // Plurales: "corpiños" encuentra "corpiño", "bombachas" encuentra "bombacha", "colores" encuentra "color".
+  const singular = (t) => (t.length > 4 && t.endsWith('es') ? [t.slice(0, -2), t.slice(0, -1)] : t.length > 3 && t.endsWith('s') ? [t.slice(0, -1)] : []);
+  return terms.every((t) => hay.includes(t) || singular(t).some((x) => hay.includes(x)));
 }
 
 let searchTimer;

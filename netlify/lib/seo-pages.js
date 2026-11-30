@@ -14,6 +14,31 @@ const ldJson = (data) => `<script type="application/ld+json">${JSON.stringify(da
 
 const abs = (path) => `${SITE_URL}${path}`;
 const clip = (s, max = 155) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
+/**
+ * Título prolijo para Google: sin asteriscos y, si está todo en MAYÚSCULAS, en minúscula con la
+ * primera en mayúscula ("*CONJUNTO SOFT *COLA LESS" → "Conjunto soft, cola less"). En la web no cambia.
+ */
+export function niceTitle(t) {
+  let x = String(t || '')
+    .replace(/\s*\*+\s*/g, ', ')
+    .replace(/\.\s*,/g, ',')
+    .replace(/(\s*,\s*)+/g, ', ')
+    .replace(/^[,\s.]+|[,\s]+$/g, '')
+    .replace(/\s+/g, ' ');
+  const letters = x.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, '');
+  if (letters && letters === letters.toUpperCase()) x = x.toLowerCase();
+  return x.charAt(0).toUpperCase() + x.slice(1);
+}
+/** Si no tiene descripción, una armada con sus datos (más texto = mejor para Google). */
+function autoSummary(a, brandName) {
+  const bits = [`${niceTitle(a.title)} de ${brandName} por mayor`];
+  if (a.presentation) bits.push(`Presentación: ${a.presentation.replace(/\.+$/, '')}`);
+  const sizes = availableSizes(a);
+  if (sizes.length) bits.push(`Talles: ${sizes.join(', ')}`);
+  const colors = availableColors(a);
+  if (colors.length) bits.push(`Colores: ${colors.join(', ')}`);
+  return `${bits.join('. ')}.`;
+}
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const directionsUrl = (b) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.mapQuery || `${b.name}, Rosario, Santa Fe`)}`;
 
@@ -125,8 +150,8 @@ const crumbs = (items) =>
     .join('')}</nav>`;
 
 const productCard = (a) => `<li><a class="card" href="/producto/${esc(a.id)}">
-  <img src="${esc(imageUrl(a.images[0] || '/og-image.jpg', 480))}" srcset="${esc(imageSrcset(a.images[0], [320, 480]))}" sizes="(min-width: 760px) 240px, 50vw" alt="${esc(`${a.title} ${a.brand} por mayor`)}" width="400" height="500" loading="lazy" decoding="async">
-  <div><b>${esc(a.title)}</b>${esc(a.brand)}<span>${hasOffer(a) ? `<s style="color:#64748b;font-weight:400">${esc(formatPrice(regularPrice(a)))}</s> ` : ''}${esc(formatPrice(salePrice(a)))}</span></div>
+  <img src="${esc(imageUrl(a.images[0] || '/og-image.jpg', 480))}" srcset="${esc(imageSrcset(a.images[0], [320, 480]))}" sizes="(min-width: 760px) 240px, 50vw" alt="${esc(`${niceTitle(a.title)} ${a.brand} por mayor`)}" width="400" height="500" loading="lazy" decoding="async">
+  <div><b>${esc(niceTitle(a.title))}</b>${esc(a.brand)}<span>${hasOffer(a) ? `<s style="color:#64748b;font-weight:400">${esc(formatPrice(regularPrice(a)))}</s> ` : ''}${esc(formatPrice(salePrice(a)))}</span></div>
 </a></li>`;
 
 const brandChips = (brands) =>
@@ -136,7 +161,7 @@ const brandChips = (brands) =>
 
 /* ----------------------------------------------------------------- Páginas */
 
-export function catalogPage({ articles, brands }) {
+export function catalogPage({ articles, brands, groups = [] }) {
   const names = brands.slice(0, 6).map((b) => b.name).join(', ');
   return layout({
     path: '/catalogo',
@@ -147,9 +172,33 @@ export function catalogPage({ articles, brands }) {
 <h1>Catálogo de lencería y ropa interior por mayor</h1>
 <p class="lead">${plural(articles.length, 'artículo disponible', 'artículos disponibles')} de ${plural(brands.length, 'marca', 'marcas')}, en packs cerrados y por unidad, sin compra mínima. Desde la tienda podés filtrar por categoría y armar tu pedido.</p>
 <p><a class="btn" href="/#articulos-marcas">Armar mi pedido</a></p>
+${groups.length ? `<h2>Categorías</h2><p>${groups.filter((g) => !g.sub).map((g) => `<a class="btn alt" href="${esc(g.path)}">${esc(g.cat.name)}</a>`).join(" ")}</p>` : ""}
 <h2>Marcas</h2>
 ${brandChips(brands)}
 <h2>Todos los artículos</h2>
+<ul class="grid">${articles.map(productCard).join('')}</ul>`,
+  });
+}
+
+/** Página de una categoría o subcategoría: "Boxer / Slip de Hombre por mayor en Rosario". */
+export function categoryPage({ cat, sub, path, articles, children = [] }) {
+  // Sin emojis en el título para Google ("FIESTAS 2027 🎀🎁" → "FIESTAS 2027")
+  const clean = (s) => String(s || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim();
+  const name = sub ? `${clean(sub.name)} de ${clean(cat.name)}` : clean(cat.name);
+  const trail = [['Inicio', '/'], ['Catálogo', '/catalogo'], [clean(cat.name), `/categoria/${cat.slug}`], ...(sub ? [[clean(sub.name), path]] : [])];
+  const store = `/?categoria=${encodeURIComponent(cat.slug)}${sub ? `&subcategoria=${encodeURIComponent(sub.slug)}` : ''}`;
+  const brandNames = [...new Set(articles.map((a) => a.brand))].slice(0, 5).join(', ');
+  return layout({
+    path,
+    title: `${clip(name, 45)} por Mayor en Rosario | ÚNICA`,
+    description: clip(`${name} por mayor: ${plural(articles.length, 'artículo disponible', 'artículos disponibles')} de ${brandNames}. Lencería mayorista en Rosario, sin compra mínima y con envíos a toda la Argentina.`),
+    schema: [crumbsSchema(trail)],
+    body: `${crumbs(trail)}
+<h1>${esc(name)} por mayor</h1>
+<p class="lead">${plural(articles.length, 'artículo', 'artículos')} de ${esc(name.toLowerCase())} para revendedoras y comercios: ${esc(brandNames)} y más. Sin compra mínima y con envíos a toda la Argentina.</p>
+<p><a class="btn" href="${esc(store)}">Ver y pedir en la tienda</a></p>
+${children.length ? `<h2>Subcategorías</h2><p>${children.map((c) => `<a class="btn alt" href="${esc(c.path)}">${esc(clean(c.sub.name))}</a>`).join(' ')}</p>` : ''}
+<h2>Artículos</h2>
 <ul class="grid">${articles.map(productCard).join('')}</ul>`,
   });
 }
@@ -173,26 +222,26 @@ export function brandPage({ brand, articles }) {
 
 export function productPage({ article: a, brand }) {
   const path = `/producto/${a.id}`;
-  const trail = [['Inicio', '/'], ['Catálogo', '/catalogo'], [brand.name, `/marca/${brand.slug}`], [a.title, path]];
+  const trail = [['Inicio', '/'], ['Catálogo', '/catalogo'], [brand.name, `/marca/${brand.slug}`], [niceTitle(a.title), path]];
   const facts = [
     a.code && ['Artículo', a.code],
     a.presentation && ['Presentación', a.presentation],
     availableSizes(a).length && ['Talles', availableSizes(a).join(', ')],
     availableColors(a).length && ['Colores', availableColors(a).join(', ')],
   ].filter(Boolean);
-  const summary = a.description || `${a.title} de ${brand.name} por mayor.`;
+  const summary = a.description || autoSummary(a, brand.name);
   return layout({
     path,
     ogType: 'product',
     image: a.images[0] || '/og-image.jpg',
-    title: `${clip(`${a.title} ${brand.name}`, 50)} por Mayor | ÚNICA`,
+    title: `${clip(`${niceTitle(a.title)} ${brand.name}`, 50)} por Mayor | ÚNICA`,
     description: `${summary} ${a.presentation || ''}. Lencería mayorista en Rosario, sin compra mínima y con envíos a toda la Argentina.`.replace(/\s*\.(\s*\.)+/g, '.'),
     schema: [
       crumbsSchema(trail),
       {
         '@context': 'https://schema.org',
         '@type': 'Product',
-        name: a.title,
+        name: niceTitle(a.title),
         brand: { '@type': 'Brand', name: brand.name },
         ...(a.code ? { sku: a.code } : {}),
         description: summary,
@@ -208,12 +257,12 @@ export function productPage({ article: a, brand }) {
     ],
     body: `${crumbs(trail)}
 <div class="product">
-  <img src="${esc(imageUrl(a.images[0] || '/og-image.jpg', 640))}" srcset="${esc(imageSrcset(a.images[0], [480, 640, 800]))}" sizes="(min-width: 760px) 500px, 100vw" alt="${esc(`${a.title} ${brand.name}`)}" width="800" height="1000" fetchpriority="high">
+  <img src="${esc(imageUrl(a.images[0] || '/og-image.jpg', 640))}" srcset="${esc(imageSrcset(a.images[0], [480, 640, 800]))}" sizes="(min-width: 760px) 500px, 100vw" alt="${esc(`${niceTitle(a.title)} ${brand.name}`)}" width="800" height="1000" fetchpriority="high">
   <div>
-    <h1>${esc(a.title)}</h1>
+    <h1>${esc(niceTitle(a.title))}</h1>
     <p><a href="/marca/${esc(brand.slug)}">${esc(brand.name)}</a></p>
     <p class="price">${hasOffer(a) ? `<s style="color:#64748b;font-size:1rem;font-weight:400">${esc(formatPrice(regularPrice(a)))}</s> ` : ''}${esc(formatPrice(salePrice(a)))} <small>${esc(a.presentation)}</small></p>
-    ${a.description ? `<p>${esc(a.description)}</p>` : ''}
+    <p>${esc(summary)}</p>
     ${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
     ${
       a.inStock
@@ -305,7 +354,7 @@ export function notFoundPage(path) {
   }).replace('<meta name="theme-color"', '<meta name="robots" content="noindex">\n<meta name="theme-color"');
 }
 
-export function sitemapXml({ articles, brands }) {
+export function sitemapXml({ articles, brands, groups = [] }) {
   const newest = (list) => list.map((a) => String(a.updatedAt || a.createdAt || '')).sort().pop() || '';
   const entry = (path, lastmod = '') =>
     `<url><loc>${esc(abs(path))}</loc>${lastmod ? `<lastmod>${esc(lastmod)}</lastmod>` : ''}</url>`;
@@ -314,6 +363,7 @@ export function sitemapXml({ articles, brands }) {
     entry('/catalogo', newest(articles)),
     entry('/sucursales'),
     entry('/como-comprar'),
+    ...groups.map((g) => entry(g.path, newest(g.articles))),
     ...brands.map((b) => entry(`/marca/${b.slug}`, newest(b.articles))),
     ...articles.map((a) => entry(`/producto/${a.id}`, a.updatedAt || a.createdAt)),
   ];
