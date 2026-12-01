@@ -1,9 +1,10 @@
 // POST /api/auth  { password }  -> { token, expiresAt }
-// GET  /api/auth  (Authorization: Bearer ...) -> { ok: true } si el token sigue siendo válido
+// GET  /api/auth  (Authorization: Bearer ...) -> { ok: true, role } si el token sigue siendo válido
+// Con OWNER_PASSWORD se entra como Dueño (role 'owner'); con ADMIN_PASSWORD, como admin común.
 import { createHash } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
-import { createToken, passwordMatches } from '../lib/auth.js';
-import { error, handle, isAuthed, json, readJson } from '../lib/http.js';
+import { createToken, ownerPasswordMatches, passwordMatches } from '../lib/auth.js';
+import { authRole, error, handle, json, readJson } from '../lib/http.js';
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILS = 8;
@@ -20,7 +21,8 @@ async function getFails(key) {
 
 export default handle(async (req, context) => {
   if (req.method === 'GET') {
-    return isAuthed(req) ? json({ ok: true }) : error('Sesión inválida o vencida.', 401);
+    const role = authRole(req);
+    return role ? json({ ok: true, role }) : error('Sesión inválida o vencida.', 401);
   }
   if (req.method !== 'POST') return error('Método no permitido.', 405);
 
@@ -35,12 +37,13 @@ export default handle(async (req, context) => {
     return error('Ingresá la contraseña.', 400);
   }
 
-  if (!passwordMatches(password)) {
+  const role = ownerPasswordMatches(password) ? 'owner' : passwordMatches(password) ? 'admin' : null;
+  if (!role) {
     await limits().setJSON(key, { count: fails.count + 1, first: fails.first });
     await new Promise((r) => setTimeout(r, 400)); // frena ataques de fuerza bruta
     return error('Contraseña incorrecta.', 401);
   }
 
   await limits().delete(key);
-  return json(createToken());
+  return json({ ...createToken(Date.now(), role), role });
 });

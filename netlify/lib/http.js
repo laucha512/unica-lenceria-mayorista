@@ -19,15 +19,25 @@ export class HttpError extends Error {
   }
 }
 
-/** Devuelve true si la request trae un token de admin válido. */
-export function isAuthed(req) {
+/** Rol del token ('admin' u 'owner'), o null si no hay sesión válida. */
+export function authRole(req) {
   const h = req.headers.get('authorization') || '';
   const m = h.match(/^Bearer\s+(.+)$/i);
-  return !!(m && verifyToken(m[1]));
+  return (m && verifyToken(m[1])?.role) || null;
 }
+
+/** Devuelve true si la request trae un token de admin válido (admin o Dueño). */
+export const isAuthed = (req) => !!authRole(req);
 
 export function requireAuth(req) {
   if (!isAuthed(req)) throw new HttpError('Sesión inválida o vencida. Volvé a ingresar.', 401);
+}
+
+/** Solo el Dueño (OWNER_PASSWORD). */
+export function requireOwner(req) {
+  const role = authRole(req);
+  if (!role) throw new HttpError('Sesión inválida o vencida. Volvé a ingresar.', 401);
+  if (role !== 'owner') throw new HttpError('Solo el Dueño puede hacer esto.', 403);
 }
 
 /** Lee y parsea JSON del body con límite de tamaño. */

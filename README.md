@@ -82,12 +82,15 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 | ---------------- | ---------------------------------------------------------------- |
 | `ADMIN_PASSWORD` | Contraseña para entrar al panel `/admin`.                        |
 | `ADMIN_SECRET`   | Secreto (≥ 32 caracteres) para firmar los tokens de sesión HMAC. |
+| `OWNER_PASSWORD` | Contraseña del **Dueño** (≥ 8 caracteres, distinta de `ADMIN_PASSWORD`). Opcional: sin ella nadie entra como Dueño. |
 
 Nunca se commitea un `.env` real (está en `.gitignore`).
 
 ## Panel de administración
 
 Entrar a **`/admin`** e ingresar la contraseña (`ADMIN_PASSWORD`). La sesión dura 12 horas (token firmado guardado en `sessionStorage`); tras 8 intentos fallidos el login se bloquea 15 minutos.
+
+**Modo Dueño:** con la contraseña `OWNER_PASSWORD` se entra por el mismo formulario como Dueño (el rol va firmado dentro del token). El Dueño ve el botón **Configurar menú**: tocando cada ítem del menú lateral lo oculta o lo vuelve a mostrar (también "Mostrar todas"). La lista se guarda en el servidor (`settings`, fila `menu`) y vale para todos los dispositivos. Para el admin común las secciones ocultas desaparecen del menú y, si entra por la dirección (`/admin#pedidos`), vuelve a otra sección con un aviso. Ocultar **no borra** artículos, pedidos, categorías ni código, y la tienda sigue funcionando igual. Es un bloqueo del panel: las funciones del servidor siguen respondiendo a cualquier sesión válida.
 
 - **Publicaciones & Artículos:** crear, editar, eliminar, buscar, filtrar por marca, marcar como Novedad y pausar stock. Talles rápidos (85 a 110, Especiales, S a XXXL) más talles propios; con "Colores distintos por talle" cada talle tiene su propia tira de colores. Los artículos nuevos arrancan sin Novedad. Hasta 5 fotos por artículo (JPG/PNG/WebP ≤ 4 MB, se redimensionan a 1200 px en el navegador).
 - **Categorías & Subcategorías:** crear, renombrar, reordenar (↑ ↓), mostrar/ocultar y eliminar categorías principales y subcategorías; una subcategoría se puede mover a otra categoría desde "Editar". Eliminar una categoría borra sus subcategorías y deja sus artículos "sin categoría" (pide escribir el nombre para confirmar). Cada artículo debe tener una subcategoría.

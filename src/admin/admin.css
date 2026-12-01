@@ -100,3 +100,29 @@
     min-width: 40px;
   }
 }
+
+/* Menú configurable por el Dueño: las secciones ocultas salen del menú (no se borra nada). */
+#sidebar:not(.menu-editing) [data-menu].menu-hidden {
+  display: none !important;
+}
+#sidebar.menu-editing [data-menu] {
+  position: relative;
+  outline: 1px dashed rgb(151 0 70 / 0.25);
+  outline-offset: -1px;
+}
+#sidebar.menu-editing [data-menu].menu-hidden {
+  opacity: 0.55;
+}
+#sidebar.menu-editing [data-menu].menu-hidden .text-sm {
+  text-decoration: line-through;
+}
+.menu-eye {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}

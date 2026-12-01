@@ -12,8 +12,9 @@ function secret() {
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
 const sign = (data) => createHmac('sha256', secret()).update(data).digest();
 
-export function createToken(now = Date.now()) {
-  const payload = b64url(JSON.stringify({ sub: 'admin', iat: now, exp: now + TOKEN_TTL_MS }));
+/** role: 'admin' (personal) u 'owner' (Dueño). Va firmado dentro del token: no se puede falsificar. */
+export function createToken(now = Date.now(), role = 'admin') {
+  const payload = b64url(JSON.stringify({ sub: 'admin', role: role === 'owner' ? 'owner' : 'admin', iat: now, exp: now + TOKEN_TTL_MS }));
   return { token: `${payload}.${b64url(sign(payload))}`, expiresAt: now + TOKEN_TTL_MS };
 }
 
@@ -31,7 +32,8 @@ export function verifyToken(token) {
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    return data.sub === 'admin' && Number(data.exp) > Date.now() ? data : null;
+    if (data.sub !== 'admin' || !(Number(data.exp) > Date.now())) return null;
+    return { ...data, role: data.role === 'owner' ? 'owner' : 'admin' }; // tokens viejos = admin
   } catch {
     return null;
   }
@@ -41,7 +43,12 @@ export function verifyToken(token) {
 export function passwordMatches(given) {
   const real = process.env.ADMIN_PASSWORD;
   if (!real) throw new Error('ADMIN_PASSWORD no está configurado.');
-  const a = sign(`pw:${String(given)}`);
-  const b = sign(`pw:${real}`);
-  return timingSafeEqual(a, b);
+  return timingSafeEqual(sign(`pw:${String(given)}`), sign(`pw:${real}`));
+}
+
+/** Contraseña del Dueño (OWNER_PASSWORD). Si no está configurada, nadie entra como Dueño. */
+export function ownerPasswordMatches(given) {
+  const real = process.env.OWNER_PASSWORD;
+  if (!real || real.length < 8) return false;
+  return timingSafeEqual(sign(`pw:${String(given)}`), sign(`pw:${real}`));
 }

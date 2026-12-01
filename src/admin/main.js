@@ -12,6 +12,7 @@ import { initCoupons, loadCoupons } from './coupons.js';
 import { initSubtitles, renderSubtitles } from './subtitles.js';
 import { initCategories, renderCategories, subcategoryOptions, subcategoryPath } from './categories.js';
 import { subIdsOf, inSubs } from '../shared/tree.js';
+import { initMenu, loadMenu, applyMenu, resetMenu, isTabBlocked } from './menu.js';
 import { looksLikeListing, looksMessy, parseListing, splitProductText } from '../shared/text.js';
 
 /* Artículo en varias categorías (ej. unisex): se oculta el desplegable y se tildan todas las que correspondan.
@@ -45,6 +46,7 @@ const MAX_PHOTOS = 5;
 
 const state = {
   token: null,
+  role: null, // 'admin' u 'owner' (Dueño): lo confirma el servidor al entrar
   articles: [],
   brands: [],
   banners: [],
@@ -241,6 +243,8 @@ function showLogin(message) {
 
 function logout(message) {
   clearSession();
+  state.role = null;
+  resetMenu();
   modalStack.slice().forEach((m) => closeModal(m.el));
   state.articles = state.brands = state.banners = state.branches = state.orders = [];
   clearInterval(liveTimer);
@@ -270,8 +274,9 @@ $('#loginForm').addEventListener('submit', async (e) => {
   setBusy(btn, true, 'Ingresando…');
   showFormError(errEl, '');
   try {
-    const { token, expiresAt } = await api('auth', { method: 'POST', body: { password: pw } });
+    const { token, expiresAt, role } = await api('auth', { method: 'POST', body: { password: pw } });
     saveSession(token, expiresAt);
+    state.role = role === 'owner' ? 'owner' : 'admin';
     await startApp();
   } catch (err) {
     showFormError(errEl, err.message);
@@ -296,7 +301,12 @@ async function startApp() {
   $('#loginView').classList.add('hidden');
   $('#appView').classList.remove('hidden');
   const exp = Number(sessionStorage.getItem(EXP_KEY));
-  if (exp) $('#sessionInfo').textContent = `Sesión hasta las ${new Date(exp).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })} hs`;
+  const owner = state.role === 'owner';
+  $('#roleName').textContent = owner ? 'Dueño · Única Lencería' : 'Administración Central Rosario';
+  $('#roleAvatar').textContent = owner ? 'D' : 'AC';
+  if (exp) $('#sessionInfo').textContent = `${owner ? 'Modo Dueño · ' : ''}Sesión hasta las ${new Date(exp).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })} hs`;
+  applyMenu();
+  await loadMenu(); // antes de abrir una sección, para no mostrar una que esté oculta
   switchTab(location.hash.slice(1) || 'publicaciones', false);
   await loadAll();
 }
@@ -344,6 +354,11 @@ const TABS = ['publicaciones', 'categorias', 'portadas', 'marcas', 'sucursales',
 
 function switchTab(tab, focus = true) {
   if (!TABS.includes(tab)) tab = 'publicaciones';
+  if (isTabBlocked(tab)) {
+    // Sección oculta por el Dueño: el admin común no entra ni por la dirección. Los datos siguen intactos.
+    if (state.token && tab !== state.tab) showToast('Esa sección no está disponible en este momento.', 'error');
+    tab = TABS.find((t) => !isTabBlocked(t)) || 'publicaciones';
+  }
   state.tab = tab;
   // En el celular los 4 cuadros de arriba ocupan toda la pantalla: solo se muestran en Publicaciones y Pedidos.
   $('#kpiGrid').classList.toggle('max-sm:hidden', !['publicaciones', 'pedidos'].includes(tab));
@@ -439,7 +454,8 @@ function renderLive(p) {
 async function refreshLive() {
   if (!state.token || document.visibilityState !== 'visible') return;
   try {
-    const [presence, orders] = await Promise.all([call('presence'), call('orders')]);
+    const [presence, orders] = await Promise.all([call('presence'), call('orders'), loadMenu()]);
+    if (isTabBlocked(state.tab)) switchTab(state.tab, false); // el Dueño la ocultó mientras estaba abierta
     renderLive(presence);
     state.orders = orders;
     renderOrders();
@@ -3132,6 +3148,7 @@ $('#brandListContainer').addEventListener('click', async (e) => {
 
 /* ================================================================ Inicio */
 
+initMenu({ state, showToast, call });
 initIdeas({ state, showToast, call });
 initCoupons({ state, showToast, call });
 initSubtitles({ showToast });
@@ -3168,7 +3185,8 @@ window.addEventListener('hashchange', () => {
   }
   state.token = token;
   try {
-    await api('auth', { token });
+    const { role } = await api('auth', { token });
+    state.role = role === 'owner' ? 'owner' : 'admin';
     await startApp();
   } catch {
     clearSession();

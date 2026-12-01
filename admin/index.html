@@ -66,82 +66,98 @@
       <span class="material-symbols-outlined text-[22px]" aria-hidden="true">close</span>
     </button>
   </div>
+  <!-- Solo Dueño: ocultar / mostrar secciones del menú -->
+  <div id="ownerMenuBox" class="hidden px-3 mb-3">
+    <button type="button" id="menuCfgBtn" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-dashed border-primary/40 text-primary hover:bg-primary-fixed/40 transition-colors text-left" aria-expanded="false" aria-controls="menuCfgPanel">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">tune</span>
+      <span class="text-sm font-semibold flex-1">Configurar menú</span>
+      <span id="menuHiddenCount" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10">Ocultas: 0</span>
+    </button>
+    <div id="menuCfgPanel" class="hidden mt-2 p-3 rounded-xl bg-primary-fixed/40 border border-primary/20 text-xs text-on-surface">
+      <p class="font-semibold">Tocá una sección para ocultarla o volver a mostrarla.</p>
+      <p class="mt-1 text-on-surface-variant">Solo se saca del menú: no se borra ningún artículo, pedido ni dato.</p>
+      <div class="mt-2.5 flex gap-2">
+        <button type="button" id="menuShowAll" class="flex-1 px-3 py-2 rounded-full bg-surface-container-lowest text-[11px] font-bold uppercase tracking-wider text-on-surface-variant hover:text-primary disabled:opacity-50">Mostrar todas</button>
+        <button type="button" id="menuCfgDone" class="flex-1 px-3 py-2 rounded-full bg-primary text-on-primary text-[11px] font-bold uppercase tracking-wider">Listo</button>
+      </div>
+    </div>
+  </div>
   <nav class="flex-1 px-3 flex flex-col gap-1.5" id="sidebarNav">
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="publicaciones">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="publicaciones" data-menu="publicaciones">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inventory_2</span>
       <span class="text-sm tracking-wide">Publicaciones &amp; Artículos</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="categorias">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="categorias" data-menu="categorias">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">category</span>
       <span class="text-sm tracking-wide">Categorías &amp; Subcategorías</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="portadas">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="portadas" data-menu="portadas">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">view_carousel</span>
       <span class="text-sm tracking-wide">Portada de Inicio</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="marcas">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="marcas" data-menu="marcas">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add_circle</span>
       <span class="text-sm tracking-wide">Carrusel de Marcas (Solo Agregar)</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="pedidos">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="pedidos" data-menu="pedidos">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
       <span class="text-sm tracking-wide flex-1">Pedidos Mayoristas</span>
       <span id="ordersBadge" class="hidden text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary text-on-primary" aria-label="pedidos nuevos"></span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="redes">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="redes" data-menu="redes">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">campaign</span>
       <span class="text-sm tracking-wide">Redes</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="clientes">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="clientes" data-menu="clientes">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
       <span class="text-sm tracking-wide">Clientes</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="esperando">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="esperando" data-menu="esperando">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
       <span class="text-sm tracking-wide flex-1">Esperando stock</span>
       <span id="restockBadge" class="hidden text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-600 text-white" title="Listos para avisar"></span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="personal">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="personal" data-menu="personal">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">badge</span>
       <span class="text-sm tracking-wide">Personal</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="estadisticas">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="estadisticas" data-menu="estadisticas">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
       <span class="text-sm tracking-wide">Estadísticas</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="cupones">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="cupones" data-menu="cupones">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sell</span>
       <span class="text-sm tracking-wide">Cupones</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="sucursales">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="sucursales" data-menu="sucursales">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">storefront</span>
       <span class="text-sm tracking-wide">Sucursales &amp; Horarios</span>
     </button>
-    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="contacto">
+    <button type="button" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left text-on-surface-variant" data-tab="contacto" data-menu="contacto">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">call</span>
       <span class="text-sm tracking-wide">WhatsApp &amp; Instagram</span>
     </button>
     <div class="mt-auto border-t border-outline-variant/30 pt-3 flex flex-col gap-1.5">
-      <button type="button" id="pushBtn" class="hidden w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left disabled:opacity-60" aria-describedby="pushStatus">
+      <button type="button" id="pushBtn" data-menu="avisos" class="hidden w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left disabled:opacity-60" aria-describedby="pushStatus">
         <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
         <span class="text-sm font-semibold">Activar avisos de pedidos</span>
       </button>
       <p id="pushStatus" class="hidden px-3.5 -mt-1 text-[11px] text-on-surface-variant" aria-live="polite"></p>
-      <button type="button" id="installBtn" class="hidden w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left">
+      <button type="button" id="installBtn" data-menu="instalar" class="hidden w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left">
         <span class="material-symbols-outlined text-[20px]" aria-hidden="true">install_mobile</span>
         <span class="text-sm font-semibold">Instalar el admin como app</span>
       </button>
       <p id="installHint" class="hidden px-3.5 text-[11px] text-on-surface-variant"></p>
     </div>
-    <button type="button" id="backupBtn" title="Baja un Excel con artículos, pedidos, clientes, marcas, categorías, sucursales y configuración" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left border-t border-outline-variant/30 pt-4 disabled:opacity-60">
+    <button type="button" id="backupBtn" data-menu="backup" title="Baja un Excel con artículos, pedidos, clientes, marcas, categorías, sucursales y configuración" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left border-t border-outline-variant/30 pt-4 disabled:opacity-60">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
       <span class="text-sm font-semibold">Descargar copia de seguridad (Excel)</span>
     </button>
-    <button type="button" id="restoreBtn" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left">
+    <button type="button" id="restoreBtn" data-menu="restore" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">undo</span>
       <span class="text-sm font-semibold">Recuperar desde una copia</span>
     </button>
-    <a class="flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left" href="/" target="_blank" rel="noopener">
+    <a data-menu="tienda" class="flex items-center gap-3 px-3.5 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors text-left" href="/" target="_blank" rel="noopener">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">storefront</span>
       <span class="flex flex-col">
         <span class="text-sm font-semibold">Ver Tienda Online</span>
@@ -172,10 +188,10 @@
     <div class="h-6 w-px bg-outline-variant/40 hidden sm:block"></div>
     <div class="flex items-center gap-3 pl-1">
       <div class="flex-col text-right hidden sm:flex">
-        <span class="text-xs font-bold text-on-surface leading-tight">Administración Central Rosario</span>
+        <span class="text-xs font-bold text-on-surface leading-tight" id="roleName">Administración Central Rosario</span>
         <span class="text-[11px] text-primary font-medium" id="sessionInfo">Panel Operativo Activo</span>
       </div>
-      <div class="w-9 h-9 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-primary/20" aria-hidden="true">AC</div>
+      <div class="w-9 h-9 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-primary/20" aria-hidden="true" id="roleAvatar">AC</div>
     </div>
   </div>
 </header>
