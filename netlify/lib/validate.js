@@ -291,7 +291,21 @@ export function validateContact(body) {
   // Link para dejar reseña en Google (opcional): se manda a la clienta cuando el pedido se entrega.
   const reviewUrl = text(body, 'reviewUrl', { label: 'El link de reseñas', max: 300 });
   if (reviewUrl && !/^https:\/\/[^\s<>"]+$/.test(reviewUrl)) throw new HttpError('El link de reseñas tiene que empezar con https://');
-  return { whatsappNumber: number, whatsappDisplay: display, instagramUser, reviewUrl };
+  // Datos legales del pie de página (opcionales): titular, CUIT, email, domicilio y Data Fiscal de ARCA
+  const legalName = text(body, 'legalName', { label: 'El titular o razón social', max: 120 });
+  const cuitRaw = text(body, 'cuit', { label: 'El CUIT', max: 20 });
+  const cuitDigits = cuitRaw.replace(/\D/g, '');
+  if (cuitRaw && cuitDigits.length !== 11) throw new HttpError('El CUIT tiene que tener 11 números (ej. 27-12345678-9).');
+  const cuit = cuitDigits ? `${cuitDigits.slice(0, 2)}-${cuitDigits.slice(2, 10)}-${cuitDigits.slice(10)}` : '';
+  const email = text(body, 'email', { label: 'El email', max: 120 }).toLowerCase();
+  if (email && !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/.test(email)) throw new HttpError('Revisá el email de contacto.');
+  const legalAddress = text(body, 'legalAddress', { label: 'El domicilio', max: 160 });
+  let dataFiscalUrl = text(body, 'dataFiscalUrl', { label: 'El link del Data Fiscal', max: 300 });
+  // Se acepta el código HTML que da ARCA o solo el link: se guarda el link
+  const qr = dataFiscalUrl.match(/https?:\/\/qr\.(?:afip|arca)\.gob\.ar\/\?qr=[\w-]+/i);
+  if (dataFiscalUrl && !qr) throw new HttpError('El Data Fiscal tiene que ser el link de ARCA (empieza con http://qr.afip.gob.ar/?qr=…) o el código que te da ARCA.');
+  dataFiscalUrl = qr ? qr[0].replace(/^http:/, 'https:') : '';
+  return { whatsappNumber: number, whatsappDisplay: display, instagramUser, reviewUrl, legalName, cuit, email, legalAddress, dataFiscalUrl };
 }
 
 /* ------------------------------------------------------------ Pedidos y visitas (públicos) */

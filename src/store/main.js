@@ -695,6 +695,14 @@ $('#catalogMore').addEventListener('click', () => {
 /** WhatsApp e Instagram guardados en el admin: actualiza links, textos y datos para Google de toda la página. */
 function applyContact(contact) {
   setContact(contact);
+  // Pie legal: titular, CUIT, domicilio y Data Fiscal (si están cargados en el admin)
+  const legal = [contact.legalName, contact.cuit && `CUIT ${contact.cuit}`, contact.legalAddress, contact.email].filter(Boolean).join(' · ');
+  $('#legalInfo').textContent = legal;
+  $('#legalInfo').classList.toggle('hidden', !legal);
+  if (/^https:\/\/qr\.(afip|arca)\.gob\.ar\//.test(contact.dataFiscalUrl || '')) {
+    $('#dataFiscalLink').href = contact.dataFiscalUrl;
+    $('#dataFiscalLink').classList.remove('hidden');
+  }
   const number = whatsappNumber();
   $$('a[href*="wa.me/"]').forEach((a) => {
     a.href = a.getAttribute('href').replace(/wa\.me\/\d+/, `wa.me/${number}`);

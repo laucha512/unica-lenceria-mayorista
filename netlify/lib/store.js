@@ -24,6 +24,7 @@ const SEEDS = {
   orders: () => [],
   priceHistory: () => [], // últimos cambios de precios en bloque (para deshacer)
   coupons: () => [], // cupones de descuento (palabra clave, %, usos)
+  revocations: () => [], // pedidos de arrepentimiento (botón de arrepentimiento)
   clients: () => [], // nombre, localidad y notas cargados a mano en Clientes
   staff: () => [], // personal que arma los pedidos
   restockRequests: () => [], // "avisame cuando vuelva" de las clientas
@@ -41,6 +42,11 @@ export async function readContact() {
     whatsappDisplay: row?.whatsappDisplay || fallback.whatsappDisplay,
     instagramUser: row?.instagramUser || fallback.instagramUser,
     reviewUrl: row?.reviewUrl || '',
+    legalName: row?.legalName || '',
+    cuit: row?.cuit || '',
+    email: row?.email || '',
+    legalAddress: row?.legalAddress || '',
+    dataFiscalUrl: row?.dataFiscalUrl || '',
   };
 }
 

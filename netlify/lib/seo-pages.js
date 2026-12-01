@@ -133,8 +133,22 @@ dl{margin:1rem 0;padding:12px 14px;background:#fdf2f8;border-radius:12px}
 dt{font-weight:700;color:#0f172a}
 dd{margin:0 0 .5rem}
 .foot{padding:24px 0 32px;background:#fdf2f8;border-top:1px solid #fbcfe8;font-size:.88rem}
+.legal{display:flex;flex-wrap:wrap;gap:6px 14px;margin:.6rem 0}
+.legal .arr{font-weight:800}
+.form{display:grid;gap:12px;max-width:520px;margin:1rem 0}
+.form label{display:grid;gap:4px;font-weight:600;font-size:.92rem}
+.form input,.form textarea{font:inherit;padding:10px 12px;border:1px solid #f9a8d4;border-radius:12px;background:#fff}
+.form .trap{position:absolute;left:-9999px}
 @media(min-width:760px){.product{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
 `;
+
+// Datos del titular para el pie y las páginas legales (los pone seo.js en cada pedido)
+let legal = {};
+export const setLegal = (c) => {
+  legal = c || {};
+};
+// Formulario oficial de reclamos (Ventanilla Federal Única de Defensa del Consumidor)
+export const CONSUMER_URL = 'https://autogestion.produccion.gob.ar/consumidores';
 
 const NAV = [
   ['/', 'Inicio'],
@@ -180,6 +194,8 @@ ${body}
 <footer class="foot"><div class="wrap">
   <p><strong>ÚNICA LENCERÍA</strong>: lencería y ropa interior por mayor en Rosario, Santa Fe, sin compra mínima y con envíos a toda la Argentina.</p>
   <p>WhatsApp: <a href="${esc(whatsappLink('Hola Única Mayorista, quiero hacer una consulta'))}" rel="noopener noreferrer">${esc(whatsappDisplay())}</a> • Instagram: <a href="${esc(instagramUrl())}" rel="noopener noreferrer">@${esc(instagramUser())}</a></p>
+  <p class="legal"><a class="arr" href="/arrepentimiento">Botón de arrepentimiento</a><a href="/terminos">Términos y condiciones</a><a href="/privacidad">Política de privacidad</a><a href="/devoluciones">Cambios y devoluciones</a><a href="${esc(CONSUMER_URL)}" rel="noopener noreferrer">Defensa de las y los Consumidores. Para reclamos. Ingrese aquí</a>${legal.dataFiscalUrl ? `<a href="${esc(legal.dataFiscalUrl)}" rel="noopener noreferrer">Data Fiscal</a>` : ''}</p>
+  ${legal.legalName || legal.cuit ? `<p>${esc([legal.legalName, legal.cuit && `CUIT ${legal.cuit}`, legal.legalAddress, legal.email].filter(Boolean).join(' · '))}</p>` : ''}
 </div></footer>
 </body>
 </html>`;
@@ -368,19 +384,108 @@ ${n ? `<div class="boxes">${cards}</div>` : '<p>Por el momento no hay sucursales
 }
 
 /** Cambios y devoluciones (la pide Google Merchant Center): se coordinan por WhatsApp. */
+/* ------------------------------------------------------------ Páginas legales */
+// Datos del titular (se cargan en el admin → WhatsApp & Instagram → Datos legales).
+
+/** Titular, CUIT, domicilio y email, si están cargados. */
+function legalLines() {
+  return [
+    legal.legalName && ['Titular', legal.legalName],
+    legal.cuit && ['CUIT', legal.cuit],
+    legal.legalAddress && ['Domicilio', legal.legalAddress],
+    legal.email && ['Email', legal.email],
+    ['WhatsApp', whatsappDisplay()],
+  ].filter(Boolean);
+}
+const legalBox = () => `<dl>${legalLines().map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+const owner = () => legal.legalName || 'ÚNICA LENCERÍA';
+const legalPage = (path, name, description, body) =>
+  layout({
+    path,
+    title: `${name} | ÚNICA Lencería Mayorista`,
+    description,
+    schema: [crumbsSchema([['Inicio', '/'], [name, path]])],
+    body: `${crumbs([['Inicio', '/'], [name, path]])}\n<h1>${esc(name)}</h1>\n${body}`,
+  });
+
 export function returnsPage() {
   const wa = whatsappLink('Hola Única Mayorista, quiero consultar por un cambio o devolución');
-  return layout({
-    path: '/devoluciones',
-    title: 'Cambios y Devoluciones | ÚNICA Lencería Mayorista',
-    description: 'Cambios y devoluciones en ÚNICA Lencería Mayorista: se coordinan por WhatsApp. Te indicamos cómo seguir según tu caso.',
-    schema: [crumbsSchema([['Inicio', '/'], ['Cambios y devoluciones', '/devoluciones']])],
-    body: `${crumbs([['Inicio', '/'], ['Cambios y devoluciones', '/devoluciones']])}
-<h1>Cambios y devoluciones</h1>
-<p class="lead">Los cambios y devoluciones se coordinan por WhatsApp. Escribinos con tu código de pedido y te indicamos cómo seguir según tu caso.</p>
+  return legalPage(
+    '/devoluciones',
+    'Cambios y devoluciones',
+    'Cambios y devoluciones en ÚNICA Lencería Mayorista: productos con falla hasta 15 días desde la compra y botón de arrepentimiento dentro de los 10 días.',
+    `<p class="lead">Los cambios y devoluciones se coordinan por WhatsApp o en nuestros locales de Rosario. Tené a mano tu código de pedido.</p>
+<h2>Productos con falla</h2>
+<p>Si un producto llegó con una falla de fabricación, podés pedir el cambio o la devolución <strong>dentro de los 15 días corridos desde la compra</strong>. El producto tiene que estar sin uso, con su etiqueta y en su empaque original. El envío de vuelta queda a cargo del comprador.</p>
+<p>Por tratarse de ropa interior, por higiene no se aceptan cambios de prendas usadas o sin su empaque.</p>
+<h2>Botón de arrepentimiento (compras a distancia)</h2>
+<p>Si sos consumidor final y compraste por la web o por WhatsApp, tenés derecho a arrepentirte de la compra <strong>dentro de los 10 días corridos desde que recibiste el producto</strong>, sin dar motivo y sin costo para vos, como indica la Ley 24.240 de Defensa del Consumidor. El producto tiene que estar sin uso y en el mismo estado en que lo recibiste. Lo pedís desde el <a href="/arrepentimiento">Botón de arrepentimiento</a>.</p>
+<h2>Garantía legal</h2>
+<p>Lo indicado en esta página no limita los derechos que la Ley 24.240 de Defensa del Consumidor les reconoce a los consumidores finales.</p>
 <p><a class="btn" href="${esc(wa)}" rel="noopener noreferrer">Consultar por WhatsApp ${esc(whatsappDisplay())}</a></p>
-<p>También podés acercarte a cualquiera de nuestros locales de Rosario: <a href="/sucursales">ver sucursales y horarios</a>.</p>`,
-  });
+<p>También podés acercarte a nuestros locales: <a href="/sucursales">ver sucursales y horarios</a>.</p>`
+  );
+}
+
+export function revocationPage() {
+  return legalPage(
+    '/arrepentimiento',
+    'Botón de arrepentimiento',
+    'Botón de arrepentimiento de ÚNICA Lencería Mayorista: pedí la cancelación de tu compra dentro de los 10 días corridos desde que la recibiste.',
+    `<p class="lead">Si compraste a distancia (por la web o por WhatsApp) podés arrepentirte de la compra <strong>dentro de los 10 días corridos desde que recibiste el producto</strong>, sin dar motivo y sin costo para vos (Ley 24.240, art. 34, y Resolución 424/2020).</p>
+<p>Completá este formulario: no hace falta registrarse. Al enviarlo te damos un <strong>número de trámite</strong> y te contactamos por WhatsApp para coordinar la devolución. El producto tiene que estar sin uso y en el mismo estado en que lo recibiste.</p>
+<form class="form" method="post" action="/api/revocations">
+  <label>Nombre y apellido *<input name="name" required minlength="2" maxlength="80" autocomplete="name"></label>
+  <label>Tu WhatsApp *<input name="phone" required maxlength="30" inputmode="tel" autocomplete="tel" placeholder="Ej. 341 555-1234"></label>
+  <label>Código de pedido (si lo tenés)<input name="orderCode" maxlength="20" placeholder="Ej. 8W35UH"></label>
+  <label>¿Qué querés devolver? (opcional)<textarea name="detail" maxlength="500" rows="3"></textarea></label>
+  <label class="trap" aria-hidden="true">No completar<input name="website" tabindex="-1" autocomplete="off"></label>
+  <button class="btn" type="submit">Enviar solicitud de arrepentimiento</button>
+</form>
+<p>Si preferís, también podés pedirlo por WhatsApp al <a href="${esc(whatsappLink('Hola, quiero arrepentirme de mi compra'))}" rel="noopener noreferrer">${esc(whatsappDisplay())}</a>.</p>`
+  );
+}
+
+export function termsPage() {
+  return legalPage(
+    '/terminos',
+    'Términos y condiciones',
+    'Términos y condiciones de compra en ÚNICA Lencería Mayorista: pedidos, precios, pagos, envíos, cambios y datos del titular.',
+    `<p class="lead">Al hacer un pedido en este sitio aceptás estas condiciones. Si tenés dudas, escribinos antes de comprar.</p>
+<h2>Quién vende</h2>
+${legalBox()}
+<h2>Pedidos</h2>
+<p>Elegís los artículos en la web y enviás el pedido por WhatsApp. El pedido queda confirmado cuando te respondemos con la disponibilidad de stock y el total. Hasta ese momento podemos ajustar cantidades, talles o colores según el stock real.</p>
+<h2>Precios</h2>
+<p>Los precios publicados son mayoristas, en pesos argentinos, por la presentación indicada en cada artículo (por unidad o por pack). Pueden cambiar sin aviso previo; se respeta el precio vigente al momento en que confirmamos tu pedido.</p>
+<h2>Pagos</h2>
+<p>Se paga por transferencia o depósito bancario. Te pasamos los datos al confirmar el pedido.</p>
+<h2>Envíos y retiros</h2>
+<p>Despachamos por expreso o transporte a toda la Argentina. El costo del envío queda a cargo del comprador. También podés retirar en nuestros locales de Rosario.</p>
+<h2>Cambios, devoluciones y arrepentimiento</h2>
+<p>Ver <a href="/devoluciones">Cambios y devoluciones</a> y el <a href="/arrepentimiento">Botón de arrepentimiento</a>.</p>
+<h2>Datos personales</h2>
+<p>Ver la <a href="/privacidad">Política de privacidad</a>.</p>
+<h2>Defensa del consumidor</h2>
+<p>Lo indicado acá no limita los derechos de los consumidores finales según la Ley 24.240. Para reclamos: <a href="${esc(CONSUMER_URL)}" rel="noopener noreferrer">Defensa de las y los Consumidores. Para reclamos. Ingrese aquí</a>.</p>`
+  );
+}
+
+export function privacyPage() {
+  return legalPage(
+    '/privacidad',
+    'Política de privacidad',
+    'Política de privacidad de ÚNICA Lencería Mayorista: qué datos pedimos, para qué los usamos y cómo ejercer tus derechos (Ley 25.326).',
+    `<p class="lead">Cuidamos tus datos de acuerdo con la Ley 25.326 de Protección de Datos Personales.</p>
+<h2>Responsable</h2>
+${legalBox()}
+<h2>Qué datos pedimos y para qué</h2>
+<p>Cuando hacés un pedido te pedimos tu WhatsApp, tu nombre o el de tu comercio y tu localidad. Los usamos solo para preparar y coordinar tus pedidos, reconocerte en compras siguientes y avisarte sobre tu pedido. No los vendemos ni los compartimos con terceros, salvo con la empresa de transporte cuando hay un envío.</p>
+<p>La web guarda en tu navegador el pedido que estás armando y tus datos de contacto para que no los tengas que volver a escribir. No usamos publicidad de terceros.</p>
+<h2>Tus derechos</h2>
+<p>Podés pedirnos ver, corregir o borrar tus datos en cualquier momento escribiéndonos por WhatsApp${legal.email ? ` o a ${esc(legal.email)}` : ''}. El titular de los datos personales tiene la facultad de ejercer el derecho de acceso a los mismos en forma gratuita a intervalos no inferiores a seis meses, salvo que se acredite un interés legítimo al efecto, conforme lo establecido en el artículo 14, inciso 3 de la Ley N° 25.326.</p>
+<p>La AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.</p>`
+  );
 }
 
 export function howToBuyPage() {
@@ -429,6 +534,9 @@ export function sitemapXml({ articles, brands, groups = [] }) {
     entry('/sucursales'),
     entry('/como-comprar'),
     entry('/devoluciones'),
+    entry('/terminos'),
+    entry('/privacidad'),
+    entry('/arrepentimiento'),
     ...groups.map((g) => entry(g.path, newest(g.articles))),
     ...brands.map((b) => entry(`/marca/${b.slug}`, newest(b.articles))),
     ...articles.map((a) => entry(`/producto/${a.id}`, a.updatedAt || a.createdAt)),

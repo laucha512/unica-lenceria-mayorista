@@ -317,6 +317,7 @@ async function loadAll() {
     ]);
     Object.assign(state, { articles, brands, banners, branches, categories, subcategories, contact, staff, restock, clientInfo });
     renderAll();
+    loadRevocations(); // pedidos de arrepentimiento sin resolver (aviso en Pedidos)
     if (state.tab === 'cupones') loadCoupons(true); // las categorías ya están
     startLive(); // visitas en vivo y pedidos, cada 2 minutos
     loadPriceHistory();
@@ -348,6 +349,7 @@ function switchTab(tab, focus = true) {
   $('#kpiGrid').classList.toggle('max-sm:hidden', !['publicaciones', 'pedidos'].includes(tab));
   if (tab === 'estadisticas' && state.token && !stats.views) loadStatsViews();
   if (tab === 'cupones' && state.token) loadCoupons();
+  if (tab === 'pedidos' && state.token) loadRevocations();
   if (tab === 'redes') {
     if (!$('#ideasPanel').children.length) {
       renderIdeas();
@@ -1511,7 +1513,61 @@ $('#statsRefresh').addEventListener('click', () => {
 });
 
 $('#ordersFilter').addEventListener('change', renderOrders);
-$('#ordersRefresh').addEventListener('click', refreshLive);
+$('#ordersRefresh').addEventListener('click', () => {
+  refreshLive();
+  loadRevocations();
+});
+
+/* ---------------------------------------------------------------- Botón de arrepentimiento */
+// Pedidos de cancelación que mandan los clientes desde /arrepentimiento (la ley pide responder dentro de las 24 hs).
+
+let revocations = [];
+async function loadRevocations() {
+  try {
+    revocations = await call('revocations');
+  } catch {
+    revocations = [];
+  }
+  renderRevocations();
+}
+
+function renderRevocations() {
+  const box = $('#revocationsBox');
+  const pending = revocations.filter((r) => r.status !== 'resuelto');
+  box.classList.toggle('hidden', !pending.length);
+  if (!pending.length) return (box.innerHTML = '');
+  box.innerHTML = `<p class="flex items-center gap-2 text-sm font-bold text-amber-900"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">undo</span>${
+    pending.length === 1 ? '1 pedido de arrepentimiento sin resolver' : `${pending.length} pedidos de arrepentimiento sin resolver`
+  }</p>
+  <p class="text-xs text-amber-900 mt-0.5">La persona quiere cancelar su compra (botón de arrepentimiento). Contactala por WhatsApp para coordinar la devolución.</p>
+  <ul class="mt-2 flex flex-col gap-2">${pending
+    .map(
+      (r) => `<li class="p-3 rounded-xl bg-white/90 text-sm flex flex-wrap items-center justify-between gap-2">
+      <span class="min-w-0"><strong>${esc(r.code)}</strong> · ${esc(r.name)} · ${esc(r.phone)}${r.orderCode ? ` · pedido <strong>${esc(r.orderCode)}</strong>` : ''}
+        <span class="block text-xs text-on-surface-variant">${esc(dateTime(r.createdAt))}${r.detail ? ` · ${esc(r.detail)}` : ''}</span></span>
+      <span class="flex gap-2 shrink-0">
+        <a class="px-3 py-1.5 rounded-full bg-whatsapp text-white text-xs font-bold" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(normalizeWhatsapp(r.phone) || '')}?text=${encodeURIComponent(`Hola ${r.name}, recibimos tu pedido de arrepentimiento ${r.code}. Te escribimos para coordinar la devolución.`)}">WhatsApp</a>
+        <button type="button" data-revocation-done="${esc(r.id)}" class="px-3 py-1.5 rounded-full bg-amber-500 text-white text-xs font-bold">Marcar resuelto</button>
+      </span>
+    </li>`
+    )
+    .join('')}</ul>`;
+}
+
+$('#revocationsBox').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-revocation-done]');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await call(`revocations?id=${encodeURIComponent(b.dataset.revocationDone)}`, { method: 'PUT', body: { status: 'resuelto' } });
+    revocations = revocations.map((x) => (x.id === r.id ? r : x));
+    renderRevocations();
+    showToast(`Pedido de arrepentimiento ${r.code} marcado como resuelto.`);
+  } catch (err) {
+    b.disabled = false;
+    showToast(err.message, 'error');
+  }
+});
 
 /** Guarda un cambio del pedido y vuelve a dibujar la lista (manteniendo el pedido abierto). */
 async function saveOrder(id, body) {
@@ -2558,6 +2614,11 @@ function renderContact() {
   $('#contactWhatsapp').value = state.contact?.whatsappDisplay || '';
   $('#contactInstagram').value = state.contact?.instagramUser ? `@${state.contact.instagramUser}` : '';
   $('#contactReview').value = state.contact?.reviewUrl || '';
+  $('#contactLegalName').value = state.contact?.legalName || '';
+  $('#contactCuit').value = state.contact?.cuit || '';
+  $('#contactEmail').value = state.contact?.email || '';
+  $('#contactLegalAddress').value = state.contact?.legalAddress || '';
+  $('#contactDataFiscal').value = state.contact?.dataFiscalUrl || '';
   showFormError($('#contactFormError'), '');
   updateContactPreview();
   updateInstagramPreview();
@@ -2582,7 +2643,17 @@ $('#contactForm').addEventListener('submit', async (e) => {
   const btn = $('#contactSubmit');
   setBusy(btn, true, 'Guardando…');
   try {
-    state.contact = await call('settings', { method: 'PUT', body: { whatsappDisplay, instagramUser, reviewUrl: $('#contactReview').value.trim() } });
+    state.contact = await call('settings', { method: 'PUT', body: {
+        whatsappDisplay,
+        instagramUser,
+        reviewUrl: $('#contactReview').value.trim(),
+        legalName: $('#contactLegalName').value.trim(),
+        cuit: $('#contactCuit').value.trim(),
+        email: $('#contactEmail').value.trim(),
+        legalAddress: $('#contactLegalAddress').value.trim(),
+        dataFiscalUrl: $('#contactDataFiscal').value.trim(),
+      },
+    });
     renderContact();
     showToast('Cambios guardados: el WhatsApp y el Instagram ya se ven en toda la web.');
   } catch (err) {

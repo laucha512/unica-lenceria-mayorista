@@ -2,7 +2,7 @@
 import { setContact } from '../../src/config.js';
 import { normalizeName, slugify } from '../../src/shared/tree.js';
 import { handle } from '../lib/http.js';
-import { brandPage, branchesPage, catalogPage, categoryPage, googleFeed, howToBuyPage, returnsPage, notFoundPage, productPage, sitemapXml } from '../lib/seo-pages.js';
+import { brandPage, branchesPage, catalogPage, categoryPage, googleFeed, howToBuyPage, privacyPage, returnsPage, revocationPage, setLegal, termsPage, notFoundPage, productPage, sitemapXml } from '../lib/seo-pages.js';
 import { readCollection, readContact } from '../lib/store.js';
 
 const SECURITY_HEADERS = {
@@ -12,11 +12,13 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
 };
 
-const respond = (body, { status = 200, type = 'text/html; charset=utf-8' } = {}) =>
+const respond = (body, { status = 200, type = 'text/html; charset=utf-8', formAction = false } = {}) =>
   new Response(body, {
     status,
     headers: {
       ...SECURITY_HEADERS,
+      // Solo la página del botón de arrepentimiento puede mandar su formulario (a /api/revocations)
+      ...(formAction ? { 'Content-Security-Policy': SECURITY_HEADERS['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'") } : {}),
       'Content-Type': type,
       'Cache-Control': 'public, max-age=0, must-revalidate',
       'Netlify-CDN-Cache-Control': status === 200 ? 'public, max-age=600, stale-while-revalidate=86400, durable' : 'public, max-age=60',
@@ -67,11 +69,17 @@ export default handle(async (req) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
   const path = new URL(req.url).pathname.replace(/\/+$/, '') || '/';
   const [, section, param] = path.split('/');
-  setContact(await readContact()); // WhatsApp e Instagram vigentes del admin en todas las páginas
+  const contact = await readContact();
+  setContact(contact); // WhatsApp e Instagram vigentes del admin en todas las páginas
+  setLegal(contact); // titular, CUIT y Data Fiscal para el pie
   const notFound = () => respond(notFoundPage(path), { status: 404 });
 
   if (path === '/como-comprar') return respond(howToBuyPage());
   if (path === '/devoluciones') return respond(returnsPage());
+  if (path === '/terminos') return respond(termsPage());
+  if (path === '/privacidad') return respond(privacyPage());
+  // El formulario se manda a /api/revocations (sin JavaScript): esta página permite enviar formularios
+  if (path === '/arrepentimiento') return respond(revocationPage(), { formAction: true });
 
   if (path === '/sucursales') {
     const branches = (await readCollection('branches')).filter((b) => b.active);
@@ -103,5 +111,5 @@ export default handle(async (req) => {
 });
 
 export const config = {
-  path: ['/catalogo', '/sucursales', '/como-comprar', '/devoluciones', '/sitemap.xml', '/feed/google.xml', '/marca/:slug', '/categoria/:cat', '/categoria/:cat/:sub', '/producto/:id'],
+  path: ['/catalogo', '/sucursales', '/como-comprar', '/devoluciones', '/terminos', '/privacidad', '/arrepentimiento', '/sitemap.xml', '/feed/google.xml', '/marca/:slug', '/categoria/:cat', '/categoria/:cat/:sub', '/producto/:id'],
 };
