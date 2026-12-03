@@ -25,7 +25,7 @@ export default handle(async (req) => {
         if (list.some((b) => b.name.toLowerCase() === brand.name.toLowerCase())) {
           throw new HttpError(`La marca "${brand.name}" ya está en el carrusel.`, 409);
         }
-        if (list.length >= 60) throw new HttpError('Se alcanzó el máximo de 60 marcas.', 409);
+        if (list.length >= 300) throw new HttpError('Se alcanzó el máximo de 300 marcas.', 409);
         return { list: [...list, brand], result: brand };
       });
       // Los artículos que ya usaban ese nombre de marca quedan vinculados a la marca nueva.
