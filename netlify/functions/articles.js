@@ -43,7 +43,7 @@ export default handle(async (req) => {
       const now = new Date().toISOString();
       const article = { id: `art-${randomUUID()}`, ...data, ...relations, createdAt: now, updatedAt: now };
       await updateCollection('articles', (list) => {
-        if (list.length >= 1000) throw new HttpError('Se alcanzó el máximo de 1000 artículos.', 409);
+        if (list.length >= 20000) throw new HttpError('Se alcanzó el máximo de 20000 artículos.', 409);
         return { list: [article, ...list], result: article };
       });
       return json(article, 201);
