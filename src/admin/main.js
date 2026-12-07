@@ -2126,6 +2126,33 @@ $('#articlesContainer').addEventListener('click', async (e) => {
 
 const PRESET_SIZES = ['85', '90', '95', '100', '105', '110', 'Especiales', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 const PRESET_COLORS = ['Blanco', 'Negro', 'Nude', 'Rosa Pastel', 'Borravino', 'Azul Marino'];
+/**
+ * Colores para elegir rápido: los que más se usan en las publicaciones cargadas (sin repetir
+ * "Visón" / "Vison" / "VISON": queda la forma más usada) y después los de siempre.
+ */
+function presetColors(limit = 24) {
+  const key = (c) => String(c).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const count = new Map(); // clave -> { total, formas: Map(forma -> veces) }
+  for (const a of state.articles) {
+    for (const c of new Set([...(a.colors || []), ...Object.values(a.colorsBySize || {}).flat()])) {
+      if (!c || /surtid|varios|estamp|print|flores|corazon|distint/i.test(c)) continue;
+      const k = key(c);
+      const e = count.get(k) || { total: 0, forms: new Map() };
+      e.total += 1;
+      e.forms.set(c, (e.forms.get(c) || 0) + 1);
+      count.set(k, e);
+    }
+  }
+  const top = [...count.values()]
+    .filter((e) => e.total >= 2)
+    .sort((x, y) => y.total - x.total)
+    .slice(0, limit)
+    .map((e) => [...e.forms].sort((x, y) => y[1] - x[1])[0][0])
+    // "rosa vintage" → "Rosa Vintage" (si estaba todo en minúscula)
+    .map((c) => (c === c.toLowerCase() ? c.replace(/(^|\s)\S/g, (m) => m.toUpperCase()) : c));
+  const seen = new Set(top.map(key));
+  return [...top, ...PRESET_COLORS.filter((c) => !seen.has(key(c)))];
+}
 
 /** Valores activos respetando el orden que ya tenía el artículo; los nuevos van al final. */
 const keepOrder = (chips, original) => {
@@ -2395,7 +2422,7 @@ function openArticleModal(article = null) {
   const colors = article?.colors || [];
   const bySize = article?.colorsBySize || {};
   const sizeColorValues = Object.values(bySize).flat();
-  form.colors = [...new Set([...PRESET_COLORS, ...colors, ...sizeColorValues])].map((v) => ({ value: v, on: colors.includes(v) }));
+  form.colors = [...new Set([...presetColors(), ...colors, ...sizeColorValues])].map((v) => ({ value: v, on: colors.includes(v) }));
   form.bySize = Object.keys(bySize).length > 0;
   form.sizeColors = new Map(Object.entries(bySize).map(([k, v]) => [k, new Set(v)]));
   $('#artColorsBySize').checked = form.bySize;
@@ -2423,7 +2450,8 @@ function suggestTidy() {
     tidySuggestion = null;
     return $('#artTidy').classList.add('hidden');
   }
-  tidySuggestion = looksLikeListing(text) ? parseListing(text, state.brands.map((b) => b.name)) : { ...splitProductText(text), simple: true };
+  // Aprende de las publicaciones ya cargadas: marcas, colores, talles y categoría de las más parecidas
+  tidySuggestion = parseListing(text, { brands: state.brands.map((b) => b.name), articles: state.articles.filter((a) => a.id !== form.editingId) });
   if (!tidySuggestion.title || tidySuggestion.title === shown.trim()) return $('#artTidy').classList.add('hidden');
   const t = tidySuggestion;
   $('#artTidyTitle').textContent = t.title;
@@ -2433,7 +2461,8 @@ function suggestTidy() {
     t.code && ['Código', t.code],
     t.brand && ['Marca', t.brand],
     t.price && ['Precio', formatPrice(t.price)],
-    t.presentation && ['Presentación', t.presentation],
+    t.presentation && ['Presentación', t.presentation + (t.presentationGuessed ? ' (como las parecidas)' : '')],
+    t.subcategoryId && ['Categoría', (subcategoryPath(t.subcategoryId) || '') + ' (como las parecidas)'],
     t.sizes?.length && ['Talles', t.sizes.join(', ')],
     bySize
       ? ['Colores por talle', Object.entries(t.colorsBySize).map(([k, v]) => k + ': ' + v.join(', ')).join(' · ')]
@@ -2463,7 +2492,12 @@ $('#artTidyOk').addEventListener('click', () => {
   if (!t.simple) {
     if (t.code) $('#artCode').value = t.code;
     if (t.price) $('#artPricePack').value = t.price;
-    if (t.presentation) $('#artPresentation').value = t.presentation;
+    if (t.presentation && !(t.presentationGuessed && form.editingId)) $('#artPresentation').value = t.presentation;
+    // Categoría de las publicaciones más parecidas (solo si todavía no eligió una)
+    if (t.subcategoryId && (!form.editingId || !$('#artSubcategory').value) && [...$('#artSubcategory').options].some((o) => o.value === t.subcategoryId)) {
+      $('#artSubcategory').value = t.subcategoryId;
+      $('#artSubcategory').dispatchEvent(new Event('change', { bubbles: true }));
+    }
     if (t.brand) {
       const known = state.brands.find((b) => b.name.toLowerCase() === t.brand.toLowerCase());
       if (known) fillBrandSelect(known.name);
