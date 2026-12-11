@@ -1806,6 +1806,7 @@ function fixListing(a) {
   if (a.presentation) delete t.presentation;
   showTidy(t);
   $('#artTidy').scrollIntoView({ block: 'center' });
+  $('#artTidyOk').focus(); // así el título no queda con el foco (al salir de él se recalculaba)
 }
 
 $('#badListBox').addEventListener('click', (e) => {
@@ -2531,7 +2532,12 @@ $('#artTitle').addEventListener('paste', (e) => {
   } else tidySource = '';
   setTimeout(suggestTidy, 0);
 });
-$('#artTitle').addEventListener('blur', suggestTidy);
+$('#artTitle').addEventListener('blur', (e) => {
+  // Si el foco va al cuadrito ("Usar así"), o es la propuesta de "Arreglar", no se recalcula: si no, se escondía antes del toque
+  if (e.relatedTarget && $('#artTidy').contains(e.relatedTarget)) return;
+  if (tidySuggestion?.replaceDescription && !$('#artTidy').classList.contains('hidden')) return;
+  suggestTidy();
+});
 $('#artTidyOk').addEventListener('click', () => {
   const t = tidySuggestion;
   if (!t) return;

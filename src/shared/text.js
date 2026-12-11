@@ -44,7 +44,12 @@ export function splitProductText(text) {
   if (!parts.length) return { title: '', description: '' };
   // El título: el primer pedazo (si es muy corto, se le suma el siguiente: "Packs x3" + "bombacha juvenil")
   let title = parts.shift();
-  while (title.length < 14 && parts.length) title = `${title} ${parts.shift()}`;
+  // Si es muy corto se le suma lo siguiente, pero solo hasta la primera coma ("Packs x3" + "cola less entera")
+  while (title.length < 14 && parts.length) {
+    const [first, ...others] = parts.shift().split(/\s*,\s*/);
+    title = `${title} ${first}`;
+    if (others.length) parts.unshift(others.join(', '));
+  }
   title = capital(title.replace(/\.(?=[A-Za-z])/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 80);
   const rest = parts.map((p, i) => (i === 0 ? capital(p) : p));
   const description = rest.length ? `${rest.join(', ')}.`.replace(/([.!?])\.$/, '$1') : '';
@@ -85,7 +90,7 @@ function priceOf(s) {
 }
 
 // Precio dentro de cualquier renglón: "$ 12.000", "PRECIO: 9500", "x mayor $8.900 c/u", "12.000 pesos"
-const PRICE_RE = /(?:precio(?:\s+(?:x|por)\s+mayor)?|valor|mayorista|x\s*mayor)?\s*:?\s*\$\s*\d[\d.,]*(?:\s*(?:c\/u|cada\s+un[oa]|x\s*unidad|pesos|ars))?|(?:precio(?:\s+(?:x|por)\s+mayor)?|valor)\s*:?\s*\d[\d.,]*(?:\s*(?:c\/u|pesos|ars))?|\b\d{1,3}(?:[.,]\d{3})+\s*(?:pesos|ars)\b/i;
+const PRICE_RE = /(?:precio\s*(?:(?:x|por|al)\s*)?mayor(?:ista)?|precio|valor|mayorista|x\s*mayor)?\s*:?\s*\$\s*\d[\d.,]*(?:\s*(?:c\/u|cada\s+un[oa]|x\s*unidad|pesos|ars))?|(?:precio(?:\s+(?:x|por)\s+mayor)?|valor)\s*:?\s*\d[\d.,]*(?:\s*(?:c\/u|pesos|ars))?|\b\d{1,3}(?:[.,]\d{3})+\s*(?:pesos|ars)\b/i;
 const CODE_RE = /^(?:art(?:[ií]culo)?|c[oó]d(?:igo)?|modelo|mod)\.?\s*(?:n[°ºo]\.?\s*)?[:#]?\s*([\w-]+)/i;
 const INLINE_CODE_RE = /\b(?:art(?:[ií]culo)?|c[oó]d(?:igo)?)\.?\s*(?:n[°ºo]\.?\s*)?[:#]?\s*(\d[\w-]*)\b/i;
 const PRESENT_RE = /\b(?:pack|packs|caja|bolsa)\s*(?:x|de|por)?\s*(\d+)(?:\s*(?:unid(?:ades|\.)?|u\.?|prendas))?\b|\b(?:x|por)\s*(\d+)\s*(?:unid(?:ades|\.)?|u\.)|\b(?:x|por)\s+(?:la\s+)?unidad\b|\bpor\s+unidad\b/i;
@@ -162,6 +167,9 @@ export function parseListing(text, ctx = {}) {
   const pairs = []; // [color, [talles]]
   let lastColors = null;
   // Renglones, y dentro de cada renglón los pedazos separados por *, •, | o " - "
+  // El último renglón tal cual (para reconocer una marca nueva escrita sola al final)
+  const rawLines = String(text || '').replace(/\r/g, '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const lastRaw = rawLines.length > 1 ? tidy(rawLines[rawLines.length - 1].replace(/^[\s*•·\-–|]+/, '')) : '';
   const lines = String(text || '')
     .replace(/\r/g, '')
     .split(/\n+/)
@@ -210,11 +218,15 @@ export function parseListing(text, ctx = {}) {
       const rest = tidy(line.replace(m[0], ' '));
       // Si el renglón era solo eso, no sigue. Si empieza así ("PACK X3 BOMBACHAS") queda como título;
       // si está al final ("Medias soquetes x 6 unidades") se saca de ahí.
-      if (rest.length < 3) continue;
+      // (pero si es lo primero que hay, como "Art 530 packs x3", queda para el título)
+      if (rest.length < 3) {
+        if (!desc.length) desc.push(tidy(line));
+        continue;
+      }
       if (line.toLowerCase().indexOf(m[0].toLowerCase()) > 0) line = rest;
     }
     line = tidy(line);
-    if (!line) continue;
+    if (!line || /^(?:precio|valor|mayorista|c\/u)$/i.test(line)) continue;
     const low = plainText(line);
     // Colores: "COLOR NEGRO", "COLORES: BLANCO, NEGRO Y NUDE"
     if ((m = low.match(/^colou?r(?:es)?\s*:?\s*(.+)$/))) {
@@ -248,7 +260,7 @@ export function parseListing(text, ctx = {}) {
       continue;
     }
     // Último renglón corto en mayúsculas, sin ser prenda: suele ser una marca nueva
-    if (line === tidy(lines[lines.length - 1]) && !out.brand && line.split(/\s+/).length <= 3 && isShouting(lines[lines.length - 1]) && desc.length) {
+    if (lastRaw && line === lastRaw && !out.brand && line.split(/\s+/).length <= 3 && isShouting(rawLines[rawLines.length - 1]) && desc.length) {
       out.brand = titleCase(line);
       continue;
     }
