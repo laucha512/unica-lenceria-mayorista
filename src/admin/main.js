@@ -13,7 +13,7 @@ import { initSubtitles, renderSubtitles } from './subtitles.js';
 import { initCategories, renderCategories, subcategoryOptions, subcategoryPath } from './categories.js';
 import { subIdsOf, inSubs } from '../shared/tree.js';
 import { initMenu, loadMenu, applyMenu, resetMenu, isTabBlocked } from './menu.js';
-import { looksLikeListing, looksMessy, parseListing, splitProductText } from '../shared/text.js';
+import { listingProblems, looksLikeListing, looksMessy, parseListing, splitProductText } from '../shared/text.js';
 
 /* Artículo en varias categorías (ej. unisex): se oculta el desplegable y se tildan todas las que correspondan.
    La primera tildada queda como principal (la que se muestra en la ficha). */
@@ -1770,6 +1770,50 @@ function articleCard(a) {
 </article>`;
 }
 
+/** Aviso: publicaciones que quedaron sin ordenar (precio, código, talles o colores en el título, todo en mayúsculas…). */
+function renderBadListings() {
+  const box = $('#badListBox');
+  const brands = state.brands.map((b) => b.name);
+  const list = state.articles.map((a) => ({ a, why: listingProblems(a, brands) })).filter((x) => x.why.length);
+  box.classList.toggle('hidden', !list.length);
+  if (!list.length) {
+    box.innerHTML = '';
+    return;
+  }
+  const one = list.length === 1;
+  box.innerHTML = `<p class="flex items-center gap-2 text-sm font-bold text-sky-900"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">auto_fix_high</span>${
+    one ? 'Hay 1 publicación que parece mal armada' : `Hay ${list.length} publicaciones que parecen mal armadas`
+  }: quedó texto del proveedor sin ordenar. Tocá “Arreglar” y el asistente te propone cómo dejarla.</p>
+  <ul class="mt-2 flex flex-col gap-1.5 max-h-72 overflow-y-auto">${list
+    .map(
+      ({ a, why }) => `<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/80">
+      <span class="min-w-0 text-sm"><span class="font-semibold text-on-surface">${esc(a.brand ? `${a.brand} · ` : '')}${esc(a.title.length > 80 ? `${a.title.slice(0, 80)}…` : a.title)}</span>
+        <span class="block text-xs text-sky-900">${esc(why.join(' · '))}</span></span>
+      <button type="button" data-fix-listing="${esc(a.id)}" class="shrink-0 px-3 py-1.5 rounded-full bg-sky-600 text-white text-xs font-bold">Arreglar</button>
+    </li>`
+    )
+    .join('')}</ul>`;
+}
+
+/** Abre la publicación con la propuesta del asistente ya armada (título + descripción + lo que encuentre). */
+function fixListing(a) {
+  openArticleModal(a);
+  const text = [a.title, a.description].filter(Boolean).join('\n');
+  const t = parseListing(text, { brands: state.brands.map((b) => b.name), articles: state.articles.filter((x) => x.id !== a.id) });
+  if (!t.title) return showToast('No encontré cómo ordenarla: editala a mano.', 'error');
+  t.replaceDescription = true;
+  if (a.subcategoryId) t.subcategoryId = ''; // la categoría que ya tiene no se toca
+  if (a.presentation) delete t.presentation;
+  showTidy(t);
+  $('#artTidy').scrollIntoView({ block: 'center' });
+}
+
+$('#badListBox').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fix-listing]');
+  const art = b && state.articles.find((a) => a.id === b.dataset.fixListing);
+  if (art) fixListing(art);
+});
+
 /** Aviso arriba de todo: artículos que quedaron sin categoría (ej. al borrar una categoría). */
 function renderNoCategory() {
   const box = $('#noCatBox');
@@ -1813,6 +1857,7 @@ function renderArticles() {
       }</div>`;
   $('#articlesCountBadge').textContent = `Mostrando ${list.length} de ${state.articles.length} artículos`;
   renderNoCategory();
+  renderBadListings();
   scheduleDuplicateCheck();
   renderRestock(); // si cambió el stock, puede haber avisos listos
 }
@@ -2453,7 +2498,12 @@ function suggestTidy() {
   // Aprende de las publicaciones ya cargadas: marcas, colores, talles y categoría de las más parecidas
   tidySuggestion = parseListing(text, { brands: state.brands.map((b) => b.name), articles: state.articles.filter((a) => a.id !== form.editingId) });
   if (!tidySuggestion.title || tidySuggestion.title === shown.trim()) return $('#artTidy').classList.add('hidden');
-  const t = tidySuggestion;
+  showTidy(tidySuggestion);
+}
+
+/** Muestra el cuadrito "¿Lo ordeno así?" con lo que propone el asistente. */
+function showTidy(t) {
+  tidySuggestion = t;
   $('#artTidyTitle').textContent = t.title;
   $('#artTidyDesc').textContent = t.description || '(nada para la descripción)';
   const bySize = Object.keys(t.colorsBySize || {}).length > 0;
@@ -2488,7 +2538,9 @@ $('#artTidyOk').addEventListener('click', () => {
   $('#artTitle').value = t.title;
   const desc = $('#artDescription');
   const current = desc.value.trim();
-  if (t.description && !current.includes(t.description)) desc.value = [t.description, current].filter(Boolean).join(' ');
+  // Al arreglar una publicación mal armada, la descripción se reemplaza (ya incluye lo que tenía, ordenado)
+  if (t.replaceDescription) desc.value = t.description || current;
+  else if (t.description && !current.includes(t.description)) desc.value = [t.description, current].filter(Boolean).join(' ');
   if (!t.simple) {
     if (t.code) $('#artCode').value = t.code;
     if (t.price) $('#artPricePack').value = t.price;

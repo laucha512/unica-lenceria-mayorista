@@ -188,6 +188,11 @@ export function parseListing(text, ctx = {}) {
       out.price = out.price || priceOf(line);
       continue;
     }
+    // Talles en medio del renglón: "… TALLES 85/90" o "talle 1-2-3" (se sacan de ahí)
+    if ((m = line.match(/(?:^|\s)talles?\s*:?\s*((?:\d{1,3}|xs|s|m|l|xl|xxl|xxxl|u|[uú]nico)(?:\s*[/,-]\s*(?:\d{1,3}|xs|s|m|l|xl|xxl|xxxl))*)(?=\s|$)/i)) && line.trim().toLowerCase().indexOf(m[0].trim().toLowerCase()) > 0) {
+      out.sizes.push(...listOf(m[1]).map(sizeName));
+      line = line.replace(m[0], ' ').trim();
+    }
     // Marca conocida (en un renglón solo o dentro del título): se saca del texto
     for (const b of brands) {
       const re = new RegExp(`(^|[^\\p{L}\\d])${escapeRe(plainText(b))}(?=$|[^\\p{L}\\d])`, 'u');
@@ -266,5 +271,32 @@ export function parseListing(text, ctx = {}) {
     out.presentation = near.presentation;
     out.presentationGuessed = true;
   }
+  return out;
+}
+
+/* ---------------------------------------------------------------- Publicaciones mal armadas */
+
+/**
+ * Motivos por los que una publicación parece no estar ordenada (el texto del proveedor quedó entero):
+ * precio, código, talles, colores o la marca adentro del título; asteriscos o barras; todo en mayúsculas;
+ * título larguísimo; o precio/código metidos en la descripción. [] = está bien.
+ */
+export function listingProblems(a, brands = []) {
+  const title = String(a.title || '');
+  const desc = String(a.description || '');
+  const low = plainText(title);
+  const out = [];
+  if (PRICE_RE.test(title) || /\$\s*\d/.test(title)) out.push('precio en el título');
+  if (/\b(?:art(?:[ií]culo)?|c[oó]d(?:igo)?)\.?\s*(?:n[°ºo]\.?\s*)?[:#]?\s*\d/i.test(title)) out.push('código en el título');
+  if (/\btalles?\b\s*:?\s*[\dsmlxu]/i.test(title)) out.push('talles en el título');
+  if (/\bcolou?r(?:es)?\b\s*:?\s*[a-záéíóúñ]/i.test(title)) out.push('colores en el título');
+  if (/[*•|]/.test(title)) out.push('asteriscos en el título');
+  else if (/[A-Za-zÁÉÍÓÚÑáéíóúñ]\s*\/\s*[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(title)) out.push('barras en el título');
+  const brand = [a.brand, ...brands].find((b) => b && b.length > 2 && new RegExp(`(^|[^\\p{L}\\d])${escapeRe(plainText(b))}(?=$|[^\\p{L}\\d])`, 'u').test(low));
+  if (brand) out.push('la marca en el título');
+  if (isShouting(title) && title.length > 20) out.push('todo en mayúsculas');
+  if (title.length > 90) out.push('título muy largo');
+  if (PRICE_RE.test(desc) || /\$\s*\d/.test(desc)) out.push('precio en la descripción');
+  if (/\b(?:art(?:[ií]culo)?|c[oó]d(?:igo)?)\.?\s*(?:n[°ºo]\.?\s*)?[:#]?\s*\d/i.test(desc)) out.push('código en la descripción');
   return out;
 }
